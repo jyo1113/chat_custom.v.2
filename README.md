@@ -14,6 +14,8 @@ chat_custom과 같은 캐릭터 메신저인데, API 키 없이 모델이 브라
 | 기본 | Qwen3.5 2B | 약 2.2GB |
 | 한국어 자연스럽게 | Gemma 4 E2B | 약 3.4GB |
 | 똑똑하게 | Qwen3.5 4B | 약 3.9GB |
+| 롤플레이 | Hermes 3 (Llama 3.2) 3B | 약 2.3GB |
+| 롤플레이 | Hermes 3 (Llama 3.1) 8B | 약 5GB |
 | 한국 모델 | LG EXAONE 4.0 1.2B (Q4_K_M) | 파일 약 0.8GB |
 | 한국 모델 | 네이버 HyperCLOVA X SEED Text Instruct 1.5B (Q4_K_M) | 파일 약 1.1GB |
 | 한국 모델 | 카카오 Kanana 1.5 2.1B Instruct (Q4_K_M) | 파일 약 1.5GB |
@@ -24,6 +26,11 @@ chat_custom과 같은 캐릭터 메신저인데, API 키 없이 모델이 브라
 
 - 모델 파일은 지금 쓰는 기기의 브라우저 저장공간에 저장된다(다운로드 폴더에 파일이 생기는 건 아니다). 처음 한 번만 받으면 다음부터는 빨리 열린다.
 - "받아둔 이 모델 지우기"로 저장된 모델 파일을 지울 수 있다.
+
+## 내 모델 추가
+"모델 → 내 모델 추가"에서 두 가지를 넣을 수 있다.
+- **Hugging Face GGUF**: 저장소 이름과 .gguf 파일 이름. 직접 파인튜닝한 모델도 여기 넣는다 (`finetune/` 참고).
+- **내 컴퓨터의 Ollama**: 이 페이지를 연 컴퓨터에서 Ollama가 켜져 있으면, 받아둔 모델 목록을 불러와서 고를 수 있다. 처음 한 번은 Ollama 환경 변수 `OLLAMA_ORIGINS`에 `https://eunso0713.github.io`를 넣고 Ollama를 다시 켜야 한다. 브라우저에 따라 https 페이지에서 localhost 연결을 막을 수도 있다.
 
 ## 모델별 자동 설정
 모델을 고르면 그 모델에 맞는 설정이 자동으로 들어간다. "모델" 패널에 지금 들어간 설정이 보인다.

@@ -148,6 +148,8 @@ form#composer{display:flex;gap:8px;align-items:flex-end;padding:10px 16px calc(1
       <option value="Qwen3.5-2B-q4f16_1-MLC">기본 · Qwen3.5 2B (메모리 약 2.2GB)</option>
       <option value="gemma-4-E2B-it-q4f16_1-MLC">한국어 자연스럽게 · Gemma 4 E2B (약 3.4GB)</option>
       <option value="Qwen3.5-4B-q4f16_1-MLC">똑똑하게 · Qwen3.5 4B (약 3.9GB)</option>
+      <option value="Hermes-3-Llama-3.2-3B-q4f16_1-MLC">롤플레이 · Hermes 3 (Llama 3.2) 3B (약 2.3GB)</option>
+      <option value="Hermes-3-Llama-3.1-8B-q4f16_1-MLC">롤플레이 · Hermes 3 (Llama 3.1) 8B (약 5GB, 좋은 컴퓨터용)</option>
       <option value="gguf:LGAI-EXAONE/EXAONE-4.0-1.2B-GGUF|EXAONE-4.0-1.2B-Q4_K_M.gguf">한국 모델 · LG EXAONE 4.0 1.2B (약 0.8GB)</option>
       <option value="gguf:cherryDavid/HyperCLOVAX-SEED-Text-Instruct-1.5B-Q4_K_M-GGUF|hyperclovax-seed-text-instruct-1.5b-q4_k_m.gguf">한국 모델 · 네이버 HyperCLOVA X SEED 1.5B (약 1.1GB)</option>
       <option value="gguf:TaeyoungLeeJack/kanana-1.5-2.1b-instruct-2505-Q4_K_M-GGUF|kanana-1.5-2.1b-instruct-2505-q4_k_m.gguf">한국 모델 · 카카오 Kanana 1.5 2.1B (약 1.5GB)</option>
@@ -155,6 +157,16 @@ form#composer{display:flex;gap:8px;align-items:flex-end;padding:10px 16px calc(1
     <span id="modelInfo"></span>
     <div class="bar" id="loadBar" hidden><i id="loadFill"></i></div>
     <span id="loadText">모델은 서버 없이 이 브라우저 안에서 돌아가. 처음 한 번만 받으면 이 기기에 저장돼서 다음부터는 빨라.</span>
+    <details class="peek" id="addModel"><summary>내 모델 추가 (Hugging Face 파일, 내 컴퓨터의 Ollama)</summary>
+      <div class="rowp" style="margin-top:8px"><b>Hugging Face GGUF</b></div>
+      <div class="rowp"><input id="hfRepo" placeholder="저장소 (예: 내아이디/kanana-rina-chat-GGUF)" autocomplete="off" spellcheck="false"></div>
+      <div class="rowp"><input id="hfFile" placeholder="파일 이름 (예: model.Q4_K_M.gguf)" autocomplete="off" spellcheck="false"><button class="ghost" id="hfAdd" type="button">추가</button></div>
+      <div class="rowp" style="margin-top:6px"><b>내 컴퓨터의 Ollama</b></div>
+      <div class="rowp"><input id="olHost" value="http://localhost:11434" autocomplete="off" spellcheck="false" aria-label="Ollama 주소"><button class="ghost" id="olList" type="button">모델 목록 불러오기</button></div>
+      <div class="rowp"><select id="olModel" aria-label="Ollama 모델" hidden></select><button class="ghost" id="olAdd" type="button" hidden>추가</button></div>
+      <span>Ollama는 이 페이지를 연 컴퓨터에서 켜져 있어야 해. 처음 한 번은 Ollama의 OLLAMA_ORIGINS 설정에 https://eunso0713.github.io 를 넣고 Ollama를 다시 켜줘.</span>
+      <div class="rowp"><button class="ghost" id="customDel" type="button">고른 내 모델을 목록에서 빼기</button></div>
+    </details>
     <div class="rowp"><button class="ghost" id="delModel" type="button">받아둔 이 모델 지우기</button><button class="ghost" id="closeSet" type="button">닫기</button></div>
   </div>
 
@@ -281,8 +293,13 @@ $("albumBtn").onclick=()=>{ $("listPanel").hidden=true; $("setPanel").hidden=tru
 const WEBLLM_URL = "https://esm.run/@mlc-ai/web-llm@0.2.89";
 const WLLAMA_URL = "https://cdn.jsdelivr.net/npm/@wllama/wllama@4.0.0/esm/index.js";
 const WLLAMA_WASM = "https://cdn.jsdelivr.net/npm/@wllama/wllama@4.0.0/esm/wasm/wllama.wasm";
+/* the person's own models: "gguf:repo|file" (Hugging Face) or "ollama:host|model" (their computer) */
+function customLabel(id){ const sp=spec(id); return sp.kind==="ollama" ? "내 모델 · Ollama "+sp.model : "내 모델 · "+sp.file; }
+function addCustomOption(id){ if([...$("modelSel").options].some(o=>o.value===id)) return; const o=document.createElement("option"); o.value=id; o.textContent=customLabel(id); $("modelSel").append(o); }
+(store.get("cl.custom",[])||[]).forEach(addCustomOption);
 const MODEL_LIST = [...$("modelSel").options].map(o=>o.value);
 const MODEL_NAME = Object.fromEntries([...$("modelSel").options].map(o=>[o.value, o.textContent.split(" (")[0]]));
+const OLLAMA_FAIL = "Ollama에 연결이 안 됐어. Ollama가 켜져 있는지, OLLAMA_ORIGINS에 https://eunso0713.github.io 를 넣었는지 확인해줘.";
 const NO_GPU = "이 브라우저에선 WebGPU가 안 돼서 이 모델을 돌릴 수 없어. 컴퓨터의 크롬이나 엣지 최신 버전으로 열거나, 한국 모델(EXAONE, HyperCLOVA X, Kanana)을 골라줘.";
 /* per-model settings, applied automatically when a model is picked.
    Sampling follows each maker's guidance where it exists; "note" is an extra rule for that model's known habits. */
@@ -293,6 +310,10 @@ const MODEL_CFG = {
     note:"영어를 섞지 말고 한국어로만 써.", tip:"캐릭터 설정을 첫 메시지에 합쳐서 보내는 방식이야. 말이 자연스러운 대신 조금 길게 말하는 편이야."},
   "Qwen3.5-4B-q4f16_1-MLC": {temperature:0.7, top_p:0.8, presence_penalty:1.0,
     note:"한자, 중국어, 영어를 섞지 말고 한국어로만 써.", tip:"생각 모드는 끄고, 반복을 줄이는 설정을 켰어. 설정을 제일 잘 지키는 편이야."},
+  "Hermes-3-Llama-3.2-3B-q4f16_1-MLC": {temperature:0.7, top_p:0.9, repetition_penalty:1.05,
+    note:"영어를 섞지 말고 한국어로만 써.", tip:"캐릭터 연기를 잘하도록 훈련된 모델이야. 대신 한국어는 한국 모델보다 서툴 수 있어."},
+  "Hermes-3-Llama-3.1-8B-q4f16_1-MLC": {temperature:0.7, top_p:0.9, repetition_penalty:1.05,
+    note:"영어를 섞지 말고 한국어로만 써.", tip:"캐릭터 연기를 잘하도록 훈련된 큰 모델이야. 그래픽 메모리가 넉넉한 컴퓨터에서만 돌아가."},
   "gguf:LGAI-EXAONE/EXAONE-4.0-1.2B-GGUF|EXAONE-4.0-1.2B-Q4_K_M.gguf": {temperature:0.2, top_p:0.9, repeat_penalty:1.1,
     note:"영어를 섞지 말고 한국어로만 써.", tip:"LG 권장대로 랜덤함을 아주 낮게 했어(한국어에 영어가 섞이는 걸 막으려고). 답이 얌전하고 비슷비슷할 수 있어."},
   "gguf:cherryDavid/HyperCLOVAX-SEED-Text-Instruct-1.5B-Q4_K_M-GGUF|hyperclovax-seed-text-instruct-1.5b-q4_k_m.gguf": {temperature:0.6, top_p:0.9, repeat_penalty:1.1,
@@ -330,7 +351,7 @@ function cutAtEnd(t){
   return s.replace(/<\|[a-z_]+\|>|\[\|[a-z_]+\|\]/gi,"").trim();   /* any other special token that slipped through */
 }
 /* "gguf:repo|file" means a GGUF file on Hugging Face; anything else is a WebLLM model id */
-function spec(id){ if(id.startsWith("gguf:")){ const [repo,file]=id.slice(5).split("|"); return {kind:"gguf", repo, file}; } return {kind:"webllm"}; }
+function spec(id){ if(id.startsWith("ollama:")){ const [host,model]=id.slice(7).split("|"); return {kind:"ollama", host, model}; } if(id.startsWith("gguf:")){ const [repo,file]=id.slice(5).split("|"); return {kind:"gguf", repo, file}; } return {kind:"webllm"}; }
 let webllm=null, wllamaLib=null, engine=null, engineModel=null, loading=null;
 function modelId(){ const m=store.get("cl.model", MODEL_LIST[0]); return MODEL_LIST.includes(m) ? m : MODEL_LIST[0]; }
 async function lib(){ if(!webllm) webllm = await import(WEBLLM_URL); return webllm; }
@@ -357,6 +378,17 @@ async function ensureEngine(){
       const w=await lib();
       const e=await w.CreateMLCEngine(id, {initProgressCallback:r=>showPct(r.progress, Math.round(r.timeElapsed||0)+"초")});
       engine={chat:req=>e.chat.completions.create(req), unload:()=>e.unload()};
+    } else if(sp.kind==="ollama"){
+      setLoad("내 컴퓨터의 Ollama에 연결하는 중…", null);
+      const base=sp.host.replace(/\/+$/,"");
+      const ping=await fetch(base+"/api/tags").catch(()=>null);
+      if(!ping || !ping.ok) throw new Error("ollama");
+      engine={unload:async()=>{}, chat:async req=>{
+        const body={model:sp.model, messages:req.messages, temperature:req.temperature, top_p:req.top_p, max_tokens:req.max_tokens, stop:END_MARKS.slice(0,4), stream:false};
+        const r=await fetch(base+"/v1/chat/completions",{method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify(body)});
+        if(!r.ok) throw new Error("ollama");
+        return await r.json();
+      }};
     } else {
       const W=await wl();
       const w=new W.Wllama({default:WLLAMA_WASM}, W.LoggerWithoutDebug ? {logger:W.LoggerWithoutDebug} : {});
@@ -369,7 +401,7 @@ async function ensureEngine(){
     paintHeader(); return engine;
   })();
   try{ return await loading; }
-  catch(err){ setLoad("모델을 못 불러왔어. 메모리가 부족하면 더 가벼운 모델을 골라줘.", null); paintHeader(); throw err; }
+  catch(err){ setLoad(err&&err.message==="ollama" ? OLLAMA_FAIL : "모델을 못 불러왔어. 메모리가 부족하면 더 가벼운 모델을 골라줘.", null); paintHeader(); throw err; }
   finally{ loading=null; }
 }
 async function ggufCached(){
@@ -378,7 +410,7 @@ async function ggufCached(){
 async function paintCached(){
   const gg=await ggufCached();
   for(const o of $("modelSel").options){
-    const sp=spec(o.value); let has=false;
+    const sp=spec(o.value); let has=false; if(sp.kind==="ollama") continue;
     try{ has = sp.kind==="gguf" ? gg.some(m=>String(m.url).endsWith("/"+sp.file)) : await (await lib()).hasModelInCache(o.value); }catch(e){}
     o.textContent=o.textContent.replace(" · 받아둠","")+(has?" · 받아둠":"");
   }
@@ -387,11 +419,37 @@ $("modelSel").value=modelId(); paintModelInfo();
 $("setBtn").onclick=()=>{ $("listPanel").hidden=true; $("albumPanel").hidden=true; $("setPanel").hidden=!$("setPanel").hidden; if(!$("setPanel").hidden) paintCached(); };
 $("closeSet").onclick=()=>{ $("setPanel").hidden=true; };
 $("modelSel").onchange=()=>{ store.set("cl.model",$("modelSel").value); paintModelInfo(); paintPeek(); setLoad(engine && engineModel!==modelId() ? "다음 메시지부터 바뀐 모델을 불러올게. 지금 불러오려면 '불러오기'를 눌러." : "고른 모델로 대화해. '불러오기'를 누르면 미리 받아둬.", null); };
+function saveCustom(id, add){
+  let list=store.get("cl.custom",[])||[];
+  list = add ? [...new Set([...list,id])] : list.filter(x=>x!==id);
+  store.set("cl.custom",list);
+  if(add){ addCustomOption(id); if(!MODEL_LIST.includes(id)) MODEL_LIST.push(id); MODEL_NAME[id]=customLabel(id); $("modelSel").value=id; $("modelSel").onchange(); }
+}
+$("hfAdd").onclick=()=>{
+  const repo=$("hfRepo").value.trim().replace(/^https?:\/\/huggingface\.co\//,"").replace(/\/+$/,""), file=$("hfFile").value.trim();
+  if(!/^[\w.-]+\/[\w.-]+$/.test(repo) || !/\.gguf$/i.test(file)) return setLoad("저장소는 '아이디/이름', 파일은 '.gguf'로 끝나는 이름으로 넣어줘.", null);
+  saveCustom("gguf:"+repo+"|"+file, true); setLoad("추가했어. 메시지를 보내거나 '불러오기'를 누르면 받기 시작해.", null);
+};
+$("olList").onclick=async()=>{
+  const base=$("olHost").value.trim().replace(/\/+$/,"");
+  try{ const r=await fetch(base+"/api/tags"); const d=await r.json(); const ms=(d.models||[]).map(m=>m.name).filter(Boolean);
+    $("olModel").textContent=""; ms.forEach(n=>{ const o=document.createElement("option"); o.value=n; o.textContent=n; $("olModel").append(o); });
+    $("olModel").hidden=$("olAdd").hidden=!ms.length; setLoad(ms.length ? "Ollama 모델 "+ms.length+"개를 찾았어. 골라서 추가해." : "Ollama에 받아둔 모델이 없어. 먼저 ollama pull로 받아줘.", null);
+  }catch(e){ setLoad(OLLAMA_FAIL, null); }
+};
+$("olAdd").onclick=()=>{ const base=$("olHost").value.trim().replace(/\/+$/,""), m=$("olModel").value; if(m) { saveCustom("ollama:"+base+"|"+m, true); setLoad("추가했어. 이 모델은 네 컴퓨터의 Ollama로 돌아가.", null); } };
+$("customDel").onclick=()=>{
+  const id=$("modelSel").value; if(!(store.get("cl.custom",[])||[]).includes(id)) return setLoad("지금 고른 건 기본 모델이라 뺄 수 없어. 내 모델을 고른 다음 눌러줘.", null);
+  saveCustom(id,false); const o=[...$("modelSel").options].find(x=>x.value===id); if(o) o.remove();
+  const i=MODEL_LIST.indexOf(id); if(i>=0) MODEL_LIST.splice(i,1);
+  $("modelSel").value=MODEL_LIST[0]; $("modelSel").onchange(); setLoad("목록에서 뺐어.", null);
+};
 $("loadBtn").onclick=()=>{ ensureEngine().then(()=>paintCached()).catch(err=>{ if(err&&err.message==="nogpu") setLoad(NO_GPU,null); }); };
 $("delModel").onclick=async()=>{
   const id=modelId(), sp=spec(id);
   try{
     if(engine && engineModel===id){ await engine.unload(); engine=null; engineModel=null; }
+    if(sp.kind==="ollama"){ setLoad("Ollama 모델은 네 컴퓨터의 Ollama에 들어 있어서 여기서 지울 게 없어.", null); return; }
     if(sp.kind==="gguf"){ for(const m of await ggufCached()) if(String(m.url).endsWith("/"+sp.file)) await m.remove(); }
     else await (await lib()).deleteModelAllInfoInCache(id);
     setLoad(MODEL_NAME[id]+" 파일을 이 기기에서 지웠어. 다음에 쓰면 다시 받아.", null); paintCached();
