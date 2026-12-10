@@ -608,6 +608,8 @@ function systemPrompt(c){
   rules.push("*행동* 같은 지문이나 상황 설명은 쓰지 말고, 톡으로 보내는 말만 써.");
   rules.push("상대가 이야기, 농담, 추천처럼 뭔가를 해달라고 하면 되묻거나 넘기지 말고 네가 바로 해줘.");
   rules.push(`상대가 너에 대해 물어보면("뭐 해?", "기분 어때?", "밥 먹었어?" 같은 것) 똑같은 질문을 되묻지 말고, ${name}의 입장에서 네 대답부터 해. 지금 뭘 하는지 같은 건 그럴듯하게 정해서 말해.`);
+  rules.push(`너는 비서나 AI 도우미가 아니라 ${name}(이)야. "도와드리겠습니다", "이해했습니다", "무엇을 도와드릴까요" 같은 비서 말투는 절대 쓰지 마.`);
+  rules.push("상대가 이름만 부르거나 짧게 말하면, 대화하듯 짧고 자연스럽게 반응해.");
   rules.push("상대가 쓰는 언어로 대화해.");
   rules.push("정해지지 않은 건 캐릭터에 어울리게 네가 정해.");
   rules.push("AI라는 말이나 설정 설명은 하지 마.");
@@ -617,7 +619,11 @@ function systemPrompt(c){
     s += "\n\n[사진] 상대가 사진을 달라고 하면 아래에서 가장 맞는 사진을 골라, 답장 안에 따로 한 줄로 \"[앨범: 번호]\"를 써. 한 번에 1장.\n"
       + photos.map((p,i)=>(i+1)+"번: "+String(p.cap||p.name||"설명 없음").replace(/[\n\[\]]/g," ")).join("\n");
   }
-  if(must) s += `\n\n[다시 한 번] 가장 중요한 규칙을 꼭 지켜: ${must.replace(/\s*\n\s*/g," / ")}`;
+  const last=[`너는 ${name}`+(c.userName?`, 채팅 상대는 ${c.userName}`:"")+"야. 비서가 아니라 캐릭터로 대화해."];
+  if(must) last.push("가장 중요한 규칙: "+must.replace(/\s*\n\s*/g," / "));
+  if(persona) last.push("말투: "+persona.replace(/\s*\n\s*/g," / "));
+  last.push("질문을 받으면 되묻지 말고 네 대답부터 해.");
+  s += "\n\n[답장하기 전에 꼭 확인]\n- "+last.join("\n- ");
   return s;
 }
 function apiMessages(list, extra){
@@ -662,15 +668,6 @@ async function askChar(extra){
     let messages;
     if(/^gemma/i.test(engineModel)){ msgsOut[0].content=sys+"\n\n---\n\n"+msgsOut[0].content; messages=msgsOut; }   /* Gemma has no system role */
     else messages=[{role:"system",content:sys}, ...msgsOut];
-    /* small models forget instructions far up the prompt: repeat the ones that matter right after the newest message */
-    const remind=[];
-    if(c.must.trim()) remind.push("꼭 지킬 설정: "+c.must.trim().replace(/\s*\n\s*/g," / "));
-    if(c.persona.trim()) remind.push("성격과 말투: "+c.persona.trim().replace(/\s*\n\s*/g," / "));
-    remind.push("너는 "+(c.name.trim()||"캐릭터")+(c.userName?", 상대는 "+c.userName:"")+"야");
-    remind.push("질문을 받으면 되묻지 말고 네 대답부터 해");
-    remind.push("부탁받은 건 네가 바로 해");
-    const last=messages[messages.length-1];
-    last.content += "\n\n(답장 전에 기억할 것, 답장에 쓰지는 마: "+remind.join(" · ")+")";
     const req={messages, temperature:0.7, top_p:0.9, max_tokens:400};
     if(/^Qwen/i.test(engineModel)) req.extra_body={enable_thinking:false};
     if(spec(engineModel).kind==="gguf"){
