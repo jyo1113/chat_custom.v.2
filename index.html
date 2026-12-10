@@ -285,6 +285,20 @@ const MODEL_NAME = Object.fromEntries([...$("modelSel").options].map(o=>[o.value
 const NO_GPU = "이 브라우저에선 WebGPU가 안 돼서 이 모델을 돌릴 수 없어. 컴퓨터의 크롬이나 엣지 최신 버전으로 열거나, 한국 모델(EXAONE, HyperCLOVA X, Kanana)을 골라줘.";
 /* end-of-turn marks of the chat templates (Llama 3 / Kanana, ChatML / HyperCLOVA X, EXAONE, Gemma) */
 const END_MARKS=["<|eot_id|>","<|end_of_text|>","<|im_end|>","<|endofturn|>","[|endofturn|]","<end_of_turn>","</s>"];
+/* speech level the person asked for: "polite" (존댓말), "casual" (반말) or null */
+function speechWant(c){
+  const t=[c.must,c.persona,c.example].join(" ");
+  if(/존댓말|존대|높임말|경어/.test(t) && !/존댓말\s*(금지|하지\s*마|쓰지\s*마)/.test(t)) return "polite";
+  if(/반말/.test(t) && !/반말\s*(금지|하지\s*마|쓰지\s*마)/.test(t)) return "casual";
+  return null;
+}
+function speechOk(text, want){
+  const sents=String(text).replace(/\[\s*앨범[^\]]*\]/g,"").split(/\n+|(?<=[.!?。？！~…])\s+/)
+    .map(x=>x.replace(/[\s.!?。？！~…ㅋㅎㅠㅜ^*()\-:;,'"]+$/g,"").trim()).filter(x=>x.length>=6 && /[가-힣]$/.test(x) && !/님$/.test(x));   /* skip short calls like "네, 주인님" */
+  if(!sents.length) return true;
+  const polite=sents.filter(x=>/(요|니다|니까|세요|시오|죠|용|십시오|소서)$/.test(x)).length/sents.length;
+  return want==="polite" ? polite>=0.7 : polite<=0.3;
+}
 function cutAtEnd(t){
   let s=String(t||"");
   for(const m of END_MARKS){ const i=s.indexOf(m); if(i>=0) s=s.slice(0,i); }
@@ -668,20 +682,34 @@ async function askChar(extra){
     const burst=[]; for(let k=turns.length-1;k>=0 && turns[k].role==="user";k--) burst.unshift(turns[k].content);
     if(!extra && burst.length>1)
       sys += `\n\n[방금 온 메시지] 상대가 메시지 ${burst.length}개를 연달아 보냈어. 하나도 빼먹지 말고 각각 다 대답해.\n`+burst.map((t,k)=>(k+1)+") "+t.replace(/\s*\n\s*/g," ")).join("\n");
-    const msgsOut=msgs.map(m=>({...m}));
-    if((c.example||"").trim()) msgsOut.unshift({role:"user",content:"안녕"},{role:"assistant",content:c.example.trim()});   /* small models copy examples best */
-    let messages;
-    if(/^gemma/i.test(engineModel)){ msgsOut[0].content=sys+"\n\n---\n\n"+msgsOut[0].content; messages=msgsOut; }   /* Gemma has no system role */
-    else messages=[{role:"system",content:sys}, ...msgsOut];
-    const req={messages, temperature:0.7, top_p:0.9, max_tokens:400};
-    if(/^Qwen/i.test(engineModel)) req.extra_body={enable_thinking:false};
-    if(spec(engineModel).kind==="gguf"){
-      req.chat_template_kwargs={enable_thinking:false};   /* EXAONE 4.0: answer without a thinking pass */
-      req.stop=END_MARKS;                                 /* some converted GGUF files do not stop on their own end-of-turn mark */
+    /* build the request for a given character sheet (Gemma has no system role) */
+    const build=(sheet)=>{
+      const mo=msgs.map(m=>({...m}));
+      if((c.example||"").trim()) mo.unshift({role:"user",content:"안녕"},{role:"assistant",content:c.example.trim()});   /* small models copy examples best */
+      let messages;
+      if(/^gemma/i.test(engineModel)){ mo[0].content=sheet+"\n\n---\n\n"+mo[0].content; messages=mo; }
+      else messages=[{role:"system",content:sheet}, ...mo];
+      const req={messages, temperature:0.6, top_p:0.9, max_tokens:400};
+      if(/^Qwen/i.test(engineModel)) req.extra_body={enable_thinking:false};
+      if(spec(engineModel).kind==="gguf"){
+        req.chat_template_kwargs={enable_thinking:false};   /* EXAONE 4.0: answer without a thinking pass */
+        req.stop=END_MARKS;                                 /* some converted GGUF files do not stop on their own end-of-turn mark */
+      }
+      return req;
+    };
+    const ask=async(sheet)=>{
+      const out=await eng.chat(build(sheet));
+      return cutAtEnd(String((out.choices&&out.choices[0]&&out.choices[0].message&&out.choices[0].message.content)||"").replace(/<(think|thought)>[\s\S]*?<\/\1>/g,""));
+    };
+    let reply=await ask(sys);
+    /* small models drift out of the speech level they were given: check it, and ask once more if it slipped */
+    const want=speechWant(c);
+    if(reply && want && !speechOk(reply,want)){
+      const again=await ask(sys+(want==="polite"
+        ? "\n\n[경고] 반드시 모든 문장을 존댓말(~요, ~습니다)로 끝내. 반말은 한 문장도 쓰지 마."
+        : "\n\n[경고] 반드시 모든 문장을 반말로 써. 존댓말(~요, ~습니다)은 한 문장도 쓰지 마."));
+      if(again && (speechOk(again,want) || !speechOk(reply,want))) reply=again;
     }
-    const out=await eng.chat(req);
-    const rawReply=String((out.choices&&out.choices[0]&&out.choices[0].message&&out.choices[0].message.content)||"").replace(/<(think|thought)>[\s\S]*?<\/\1>/g,"");
-    const reply=cutAtEnd(rawReply);
     if(!reply) throw new Error("답장이 비어서 왔어. 한 번 더 보내줘.");
     /* one line = one bubble, delivered one at a time with typing dots in between */
     /* one line = one bubble; small models often write one long line, so long lines are also split after each sentence */
