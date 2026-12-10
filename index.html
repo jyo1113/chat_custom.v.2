@@ -148,8 +148,10 @@ form#composer{display:flex;gap:8px;align-items:flex-end;padding:10px 16px calc(1
       <option value="Qwen3.5-2B-q4f16_1-MLC">기본 · Qwen3.5 2B (메모리 약 2.2GB)</option>
       <option value="gemma-4-E2B-it-q4f16_1-MLC">한국어 자연스럽게 · Gemma 4 E2B (약 3.4GB)</option>
       <option value="Qwen3.5-4B-q4f16_1-MLC">똑똑하게 · Qwen3.5 4B (약 3.9GB)</option>
-      <option value="Hermes-3-Llama-3.2-3B-q4f16_1-MLC">롤플레이 · Hermes 3 (Llama 3.2) 3B (약 2.3GB)</option>
-      <option value="Hermes-3-Llama-3.1-8B-q4f16_1-MLC">롤플레이 · Hermes 3 (Llama 3.1) 8B (약 5GB, 좋은 컴퓨터용)</option>
+      <option value="gguf:mradermacher/kanana-1.5-8b-instruct-2505-GGUF|kanana-1.5-8b-instruct-2505.Q4_K_M.gguf">큰 모델 · 카카오 Kanana 1.5 8B (약 4.9GB, 그래픽 메모리 6GB 이상)</option>
+      <option value="Qwen3.5-9B-q4f16_1-MLC">큰 모델 · Qwen3.5 9B (약 6.4GB, 그래픽 메모리 8GB 이상)</option>
+      <option value="Hermes-3-Llama-3.2-3B-q4f16_1-MLC">영어 전용 · Hermes 3 (Llama 3.2) 3B (약 2.3GB, 한국어 약함)</option>
+      <option value="Hermes-3-Llama-3.1-8B-q4f16_1-MLC">영어 전용 · Hermes 3 (Llama 3.1) 8B (약 5GB, 한국어 약함)</option>
       <option value="gguf:LGAI-EXAONE/EXAONE-4.0-1.2B-GGUF|EXAONE-4.0-1.2B-Q4_K_M.gguf">한국 모델 · LG EXAONE 4.0 1.2B (약 0.8GB)</option>
       <option value="gguf:cherryDavid/HyperCLOVAX-SEED-Text-Instruct-1.5B-Q4_K_M-GGUF|hyperclovax-seed-text-instruct-1.5b-q4_k_m.gguf">한국 모델 · 네이버 HyperCLOVA X SEED 1.5B (약 1.1GB)</option>
       <option value="gguf:TaeyoungLeeJack/kanana-1.5-2.1b-instruct-2505-Q4_K_M-GGUF|kanana-1.5-2.1b-instruct-2505-q4_k_m.gguf">한국 모델 · 카카오 Kanana 1.5 2.1B (약 1.5GB)</option>
@@ -311,10 +313,14 @@ const MODEL_CFG = {
     note:"영어를 섞지 말고 한국어로만 써.", tip:"캐릭터 설정을 첫 메시지에 합쳐서 보내는 방식이야. 말이 자연스러운 대신 조금 길게 말하는 편이야."},
   "Qwen3.5-4B-q4f16_1-MLC": {temperature:0.7, top_p:0.8, presence_penalty:1.0,
     note:"한자, 중국어, 영어를 섞지 말고 한국어로만 써.", tip:"생각 모드는 끄고, 반복을 줄이는 설정을 켰어. 설정을 제일 잘 지키는 편이야."},
+  "gguf:mradermacher/kanana-1.5-8b-instruct-2505-GGUF|kanana-1.5-8b-instruct-2505.Q4_K_M.gguf": {temperature:0.7, top_p:0.9, repeat_penalty:1.1,
+    note:"", tip:"한국어로 대화가 제대로 되는 크기야. 그래픽 메모리가 6GB 이상인 컴퓨터(게임용 PC, 메모리 16GB 이상 맥)에서 돌려줘. 처음 받는 데 시간이 꽤 걸려."},
+  "Qwen3.5-9B-q4f16_1-MLC": {temperature:0.7, top_p:0.8, presence_penalty:1.0,
+    note:"한자, 중국어, 영어를 섞지 말고 한국어로만 써.", tip:"목록에서 제일 똑똑한 모델이야. 그래픽 메모리가 8GB 이상 있어야 해."},
   "Hermes-3-Llama-3.2-3B-q4f16_1-MLC": {temperature:0.7, top_p:0.9, repetition_penalty:1.05,
-    note:"영어를 섞지 말고 한국어로만 써.", tip:"캐릭터 연기를 잘하도록 훈련된 모델이야. 대신 한국어는 한국 모델보다 서툴 수 있어."},
+    note:"영어를 섞지 말고 한국어로만 써.", tip:"영어 캐릭터 연기용 모델이야. 한국어로는 이상한 말을 많이 하니까 영어로 대화할 때만 써."},
   "Hermes-3-Llama-3.1-8B-q4f16_1-MLC": {temperature:0.7, top_p:0.9, repetition_penalty:1.05,
-    note:"영어를 섞지 말고 한국어로만 써.", tip:"캐릭터 연기를 잘하도록 훈련된 큰 모델이야. 그래픽 메모리가 넉넉한 컴퓨터에서만 돌아가."},
+    note:"영어를 섞지 말고 한국어로만 써.", tip:"영어 캐릭터 연기용 모델이야. 한국어는 약하니까 영어로 대화할 때 써."},
   "gguf:LGAI-EXAONE/EXAONE-4.0-1.2B-GGUF|EXAONE-4.0-1.2B-Q4_K_M.gguf": {temperature:0.2, top_p:0.9, repeat_penalty:1.1,
     note:"영어를 섞지 말고 한국어로만 써.", tip:"LG 권장대로 랜덤함을 아주 낮게 했어(한국어에 영어가 섞이는 걸 막으려고). 답이 얌전하고 비슷비슷할 수 있어."},
   "gguf:cherryDavid/HyperCLOVAX-SEED-Text-Instruct-1.5B-Q4_K_M-GGUF|hyperclovax-seed-text-instruct-1.5b-q4_k_m.gguf": {temperature:0.6, top_p:0.9, repeat_penalty:1.1,

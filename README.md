@@ -14,8 +14,9 @@ chat_custom과 같은 캐릭터 메신저인데, API 키 없이 모델이 브라
 | 기본 | Qwen3.5 2B | 약 2.2GB |
 | 한국어 자연스럽게 | Gemma 4 E2B | 약 3.4GB |
 | 똑똑하게 | Qwen3.5 4B | 약 3.9GB |
-| 롤플레이 | Hermes 3 (Llama 3.2) 3B | 약 2.3GB |
-| 롤플레이 | Hermes 3 (Llama 3.1) 8B | 약 5GB |
+| 큰 모델 | 카카오 Kanana 1.5 8B (Q4_K_M, mradermacher 변환) | 파일 약 4.9GB, 그래픽 메모리 6GB 이상 |
+| 큰 모델 | Qwen3.5 9B | 약 6.4GB, 그래픽 메모리 8GB 이상 |
+| 영어 전용 | Hermes 3 (Llama 3.2) 3B / (Llama 3.1) 8B | 약 2.3GB / 5GB, 한국어 약함 |
 | 한국 모델 | LG EXAONE 4.0 1.2B (Q4_K_M) | 파일 약 0.8GB |
 | 한국 모델 | 네이버 HyperCLOVA X SEED Text Instruct 1.5B (Q4_K_M) | 파일 약 1.1GB |
 | 한국 모델 | 카카오 Kanana 1.5 2.1B Instruct (Q4_K_M) | 파일 약 1.5GB |
