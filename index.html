@@ -152,6 +152,7 @@ form#composer{display:flex;gap:8px;align-items:flex-end;padding:10px 16px calc(1
       <option value="gguf:cherryDavid/HyperCLOVAX-SEED-Text-Instruct-1.5B-Q4_K_M-GGUF|hyperclovax-seed-text-instruct-1.5b-q4_k_m.gguf">한국 모델 · 네이버 HyperCLOVA X SEED 1.5B (약 1.1GB)</option>
       <option value="gguf:TaeyoungLeeJack/kanana-1.5-2.1b-instruct-2505-Q4_K_M-GGUF|kanana-1.5-2.1b-instruct-2505-q4_k_m.gguf">한국 모델 · 카카오 Kanana 1.5 2.1B (약 1.5GB)</option>
     </select><button class="solid" id="loadBtn" type="button">불러오기</button></div>
+    <span id="modelInfo"></span>
     <div class="bar" id="loadBar" hidden><i id="loadFill"></i></div>
     <span id="loadText">모델은 서버 없이 이 브라우저 안에서 돌아가. 처음 한 번만 받으면 이 기기에 저장돼서 다음부터는 빨라.</span>
     <div class="rowp"><button class="ghost" id="delModel" type="button">받아둔 이 모델 지우기</button><button class="ghost" id="closeSet" type="button">닫기</button></div>
@@ -283,8 +284,32 @@ const WLLAMA_WASM = "https://cdn.jsdelivr.net/npm/@wllama/wllama@4.0.0/esm/wasm/
 const MODEL_LIST = [...$("modelSel").options].map(o=>o.value);
 const MODEL_NAME = Object.fromEntries([...$("modelSel").options].map(o=>[o.value, o.textContent.split(" (")[0]]));
 const NO_GPU = "이 브라우저에선 WebGPU가 안 돼서 이 모델을 돌릴 수 없어. 컴퓨터의 크롬이나 엣지 최신 버전으로 열거나, 한국 모델(EXAONE, HyperCLOVA X, Kanana)을 골라줘.";
+/* per-model settings, applied automatically when a model is picked.
+   Sampling follows each maker's guidance where it exists; "note" is an extra rule for that model's known habits. */
+const MODEL_CFG = {
+  "Qwen3.5-2B-q4f16_1-MLC": {temperature:0.7, top_p:0.8, presence_penalty:1.0,
+    note:"한자, 중국어, 영어를 섞지 말고 한국어로만 써.", tip:"생각 모드는 끄고, 반복을 줄이는 설정을 켰어. 가끔 중국어가 섞이는 버릇이 있어서 막아뒀어."},
+  "gemma-4-E2B-it-q4f16_1-MLC": {temperature:0.8, top_p:0.95, repetition_penalty:1.05, mergeSystem:true,
+    note:"영어를 섞지 말고 한국어로만 써.", tip:"캐릭터 설정을 첫 메시지에 합쳐서 보내는 방식이야. 말이 자연스러운 대신 조금 길게 말하는 편이야."},
+  "Qwen3.5-4B-q4f16_1-MLC": {temperature:0.7, top_p:0.8, presence_penalty:1.0,
+    note:"한자, 중국어, 영어를 섞지 말고 한국어로만 써.", tip:"생각 모드는 끄고, 반복을 줄이는 설정을 켰어. 설정을 제일 잘 지키는 편이야."},
+  "gguf:LGAI-EXAONE/EXAONE-4.0-1.2B-GGUF|EXAONE-4.0-1.2B-Q4_K_M.gguf": {temperature:0.2, top_p:0.9, repeat_penalty:1.1,
+    note:"영어를 섞지 말고 한국어로만 써.", tip:"LG 권장대로 랜덤함을 아주 낮게 했어(한국어에 영어가 섞이는 걸 막으려고). 답이 얌전하고 비슷비슷할 수 있어."},
+  "gguf:cherryDavid/HyperCLOVAX-SEED-Text-Instruct-1.5B-Q4_K_M-GGUF|hyperclovax-seed-text-instruct-1.5b-q4_k_m.gguf": {temperature:0.6, top_p:0.9, repeat_penalty:1.1,
+    note:"너는 CLOVA X나 네이버의 AI가 아니야. 자기소개를 할 때도 캐릭터로만 해.", tip:"원래 'CLOVA X 비서'로 훈련된 모델이라, 비서 말투를 쓰지 말라는 규칙을 더 넣었어."},
+  "gguf:TaeyoungLeeJack/kanana-1.5-2.1b-instruct-2505-Q4_K_M-GGUF|kanana-1.5-2.1b-instruct-2505-q4_k_m.gguf": {temperature:0.7, top_p:0.9, repeat_penalty:1.1,
+    note:"", tip:"한국어는 자연스러운 편이야. 끝 신호(<|eot_id|>)가 글자로 새는 버릇이 있어서 거기서 끊게 했어."}
+};
+function cfgOf(id){ return MODEL_CFG[id] || {temperature:0.6, top_p:0.9}; }
+function paintModelInfo(){
+  const id=$("modelSel").value, k=cfgOf(id), bits=["랜덤함 "+k.temperature];
+  if(k.top_p!=null) bits.push("top_p "+k.top_p);
+  if(k.presence_penalty) bits.push("반복 줄이기 "+k.presence_penalty);
+  if(k.repeat_penalty||k.repetition_penalty) bits.push("반복 벌점 "+(k.repeat_penalty||k.repetition_penalty));
+  $("modelInfo").textContent=(k.tip?k.tip+" ":"")+"자동 설정: "+bits.join(", ")+".";
+}
 /* end-of-turn marks of the chat templates (Llama 3 / Kanana, ChatML / HyperCLOVA X, EXAONE, Gemma) */
-const END_MARKS=["<|eot_id|>","<|end_of_text|>","<|im_end|>","<|endofturn|>","[|endofturn|]","<end_of_turn>","</s>"];
+const END_MARKS=["<|eot_id|>","<|end_of_text|>","<|im_end|>","<|endofturn|>","<|stop|>","[|endofturn|]","<end_of_turn>","</s>"];
 /* speech level the person asked for: "polite" (존댓말), "casual" (반말) or null */
 function speechWant(c){
   const t=[c.must,c.persona,c.example].join(" ");
@@ -358,10 +383,10 @@ async function paintCached(){
     o.textContent=o.textContent.replace(" · 받아둠","")+(has?" · 받아둠":"");
   }
 }
-$("modelSel").value=modelId();
+$("modelSel").value=modelId(); paintModelInfo();
 $("setBtn").onclick=()=>{ $("listPanel").hidden=true; $("albumPanel").hidden=true; $("setPanel").hidden=!$("setPanel").hidden; if(!$("setPanel").hidden) paintCached(); };
 $("closeSet").onclick=()=>{ $("setPanel").hidden=true; };
-$("modelSel").onchange=()=>{ store.set("cl.model",$("modelSel").value); setLoad(engine && engineModel!==modelId() ? "다음 메시지부터 바뀐 모델을 불러올게. 지금 불러오려면 '불러오기'를 눌러." : "고른 모델로 대화해. '불러오기'를 누르면 미리 받아둬.", null); };
+$("modelSel").onchange=()=>{ store.set("cl.model",$("modelSel").value); paintModelInfo(); paintPeek(); setLoad(engine && engineModel!==modelId() ? "다음 메시지부터 바뀐 모델을 불러올게. 지금 불러오려면 '불러오기'를 눌러." : "고른 모델로 대화해. '불러오기'를 누르면 미리 받아둬.", null); };
 $("loadBtn").onclick=()=>{ ensureEngine().then(()=>paintCached()).catch(err=>{ if(err&&err.message==="nogpu") setLoad(NO_GPU,null); }); };
 $("delModel").onclick=async()=>{
   const id=modelId(), sp=spec(id);
@@ -627,6 +652,7 @@ function systemPrompt(c){
   rules.push("상대가 쓰는 언어로 대화해.");
   rules.push("정해지지 않은 건 캐릭터에 어울리게 네가 정해.");
   rules.push("AI라는 말이나 설정 설명은 하지 마.");
+  const mnote=cfgOf(modelId()).note; if(mnote) rules.push(mnote);
   s += "\n\n[규칙]\n- "+rules.join("\n- ");
   const photos = albumUI.list();
   if(photos.length){
@@ -687,9 +713,12 @@ async function askChar(extra){
       const mo=msgs.map(m=>({...m}));
       if((c.example||"").trim()) mo.unshift({role:"user",content:"안녕"},{role:"assistant",content:c.example.trim()});   /* small models copy examples best */
       let messages;
-      if(/^gemma/i.test(engineModel)){ mo[0].content=sheet+"\n\n---\n\n"+mo[0].content; messages=mo; }
+      const k=cfgOf(engineModel);
+      if(k.mergeSystem){ mo[0].content=sheet+"\n\n---\n\n"+mo[0].content; messages=mo; }
       else messages=[{role:"system",content:sheet}, ...mo];
-      const req={messages, temperature:0.6, top_p:0.9, max_tokens:400};
+      const req={messages, temperature:k.temperature, top_p:k.top_p, max_tokens:400};
+      if(spec(engineModel).kind==="gguf"){ if(k.repeat_penalty) req.repeat_penalty=k.repeat_penalty; if(k.presence_penalty) req.presence_penalty=k.presence_penalty; }
+      else { if(k.presence_penalty) req.presence_penalty=k.presence_penalty; if(k.repetition_penalty) req.repetition_penalty=k.repetition_penalty; }
       if(/^Qwen/i.test(engineModel)) req.extra_body={enable_thinking:false};
       if(spec(engineModel).kind==="gguf"){
         req.chat_template_kwargs={enable_thinking:false};   /* EXAONE 4.0: answer without a thinking pass */
