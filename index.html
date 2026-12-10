@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>캐릭터 메신저 (브라우저 모델)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap">
+<style>
+/* one-screen messenger with saved characters: header, thread, composer, sheets */
+:root{
+  --bg:#f3f1f6; --panel:#ffffff; --fg:#26222e; --muted:#7a7387;
+  --line:#e3dfe9; --accent:#e2558f; --accent-ink:#ffffff;
+  --her:#ffffff; --me-ink:#ffffff;
+  --soft:color-mix(in srgb,var(--accent) 13%,var(--panel));
+  --f-body:"IBM Plex Sans KR",system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#17151c; --panel:#211e28; --fg:#ece8f2; --muted:#9a93a8;
+  --line:#322d3b; --her:#2a2632; color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:15px;line-height:1.55;padding-top:env(safe-area-inset-top,0px)}
+.app{position:relative;height:100%;display:flex;flex-direction:column;max-width:640px;margin:0 auto;background:var(--bg)}
+[hidden]{display:none!important}
+header{display:flex;align-items:center;gap:12px;padding:12px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+.avatar{width:40px;height:40px;border-radius:50%;flex:none;background:var(--soft);color:var(--accent);display:grid;place-items:center;font-weight:600;font-size:17px;overflow:hidden;border:1px solid var(--line)}
+.avatar img{width:100%;height:100%;object-fit:cover;display:block}
+.avatar.big{width:44px;height:44px}
+.pfp-btn{position:relative;padding:0;border:0;background:none;cursor:pointer;border-radius:50%;flex:none}
+.pfp-btn .cam{position:absolute;right:-2px;bottom:-2px;width:18px;height:18px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-size:11px;border:2px solid var(--panel)}
+.who{flex:1;min-width:0;background:none;border:0;padding:0;text-align:left;font:inherit;color:inherit;cursor:pointer}
+.who b{display:block;font-weight:600;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.who span{display:block;font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.menu{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+/* narrow screens: buttons get their own row under the name */
+@media (max-width:560px){header{flex-wrap:wrap;row-gap:10px}.menu{flex-basis:100%;justify-content:flex-start}}
+.ghost{font:inherit;font-size:13px;color:var(--muted);background:none;border:1px solid var(--line);border-radius:999px;padding:5px 11px;cursor:pointer}
+.ghost:hover{color:var(--fg)}
+.ghost.danger{color:#c43c3c;border-color:color-mix(in srgb,#c43c3c 40%,var(--line))}
+.solid{font:inherit;font-size:13px;font-weight:600;color:var(--accent-ink);background:var(--accent);border:0;border-radius:999px;padding:6px 14px;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.panel{display:flex;flex-direction:column;gap:10px;padding:12px 16px;background:var(--panel);border-bottom:1px solid var(--line);font-size:13px;color:var(--muted)}
+.panel .rowp{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.panel input,.panel select{font:inherit;font-size:16px;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:7px 10px;min-width:0;flex:1 1 200px}
+.panel b{color:var(--fg);font-size:14px}
+.clist{display:flex;flex-direction:column;gap:4px;max-height:45vh;overflow-y:auto}
+.citem{display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:12px;border:1px solid transparent;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer;width:100%}
+.citem:hover{background:var(--bg)}
+.citem.on{border-color:var(--line);background:var(--bg)}
+.citem .avatar{width:34px;height:34px;font-size:14px}
+.citem .txt{min-width:0;flex:1}
+.citem b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.citem small{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.citem .meta{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none}
+.citem .when{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.citem .edit{flex:none;font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:2px 9px}
+main{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px}
+.day{align-self:center;font-size:12px;color:var(--muted);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:2px 10px}
+.row{display:flex;gap:8px;align-items:flex-end;max-width:100%}
+.row.me{justify-content:flex-end}
+.row .avatar{width:32px;height:32px;font-size:13px}
+.row.cont .avatar{visibility:hidden}
+.stack{display:flex;flex-direction:column;gap:5px;min-width:0;max-width:78%}
+.row.me .stack{align-items:flex-end}
+.her .stack{align-items:flex-start}
+.bubble{padding:9px 13px;border-radius:18px;white-space:pre-wrap;word-break:break-word}
+.her .bubble{background:var(--her);border:1px solid var(--line);border-bottom-left-radius:6px}
+.me .bubble{background:var(--accent);color:var(--me-ink);border-bottom-right-radius:6px}
+.photo{margin:0;width:min(240px,100%);border-radius:16px;overflow:hidden;border:1px solid var(--line);background:var(--her)}
+.photo img{display:block;width:100%;max-height:340px;object-fit:cover;background:var(--soft)}
+.photo.gone span{display:grid;place-items:center;aspect-ratio:4/3;color:var(--muted);font-size:13px}
+.photo figcaption{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--muted);padding:5px 8px 7px 10px}
+.photo figcaption span{flex:1;min-width:0}
+.photo a{flex:none;font-size:11.5px;font-weight:600;color:var(--accent);background:var(--soft);border:1px solid var(--line);border-radius:999px;padding:3px 10px;text-decoration:none}
+.bar{height:8px;border-radius:999px;background:var(--bg);border:1px solid var(--line);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .3s}
+.time{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;flex:none}
+.row.notime .time{visibility:hidden}
+.typing .bubble{color:var(--muted)}
+.dots span{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--muted);margin:0 2px;animation:b 1.2s infinite}
+.dots span:nth-child(2){animation-delay:.15s}.dots span:nth-child(3){animation-delay:.3s}
+@keyframes b{0%,60%,100%{opacity:.3}30%{opacity:1;transform:translateY(-3px)}}
+@media (prefers-reduced-motion:reduce){.dots span{animation:none}}
+.note{align-self:center;font-size:12.5px;color:var(--muted);text-align:center;max-width:38ch}
+form#composer{display:flex;gap:8px;align-items:flex-end;padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));background:var(--panel);border-top:1px solid var(--line)}
+#msg{flex:1;min-width:0;resize:none;font:inherit;font-size:16px;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:20px;padding:9px 14px;max-height:120px}
+.send{flex:none;font:inherit;font-weight:600;border:0;border-radius:999px;background:var(--accent);color:var(--accent-ink);padding:9px 16px;cursor:pointer}
+.send:disabled{opacity:.45}
+
+/* character editor sheet */
+.sheet{position:absolute;inset:0;z-index:5;background:var(--bg);display:flex;flex-direction:column}
+.sheet header{gap:8px}
+.sheet header b{flex:1;font-size:16px}
+.sheet .body{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:16px}
+.field{display:flex;flex-direction:column;gap:6px}
+.field label,.field .lbl{font-size:13px;font-weight:600}
+.field .hint{font-size:12px;color:var(--muted);font-weight:400}
+.field input[type=text],.field select,.field textarea{font:inherit;font-size:16px;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:9px 12px;width:100%}
+.field textarea{resize:vertical;line-height:1.6}
+#ePersona,#eMust{min-height:110px}#ePrompt{min-height:130px}
+.field .req{color:var(--accent)}
+.sec{font-size:12px;font-weight:600;color:var(--muted);border-top:1px solid var(--line);padding-top:14px;margin-top:2px}
+.peek summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--muted)}
+.peek pre{white-space:pre-wrap;word-break:break-word;font:12.5px/1.6 var(--f-body);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0 0;max-height:50vh;overflow:auto}
+.pfprow{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.pfprow .avatar{width:64px;height:64px;font-size:24px}
+.swatches{display:flex;gap:10px;flex-wrap:wrap}
+.sw{width:30px;height:30px;border-radius:50%;border:2px solid var(--panel);box-shadow:0 0 0 1px var(--line);cursor:pointer;padding:0}
+.sw[aria-pressed=true]{box-shadow:0 0 0 2px var(--fg)}
+.check{display:flex;gap:10px;align-items:flex-start;font-size:14px;cursor:pointer}
+.check input{margin-top:4px;width:18px;height:18px;accent-color:var(--accent);flex:none}
+.check small{display:block;font-size:12px;color:var(--muted)}
+.foot{display:flex;flex-wrap:wrap;gap:8px;padding-top:4px;padding-bottom:calc(8px + env(safe-area-inset-bottom,0px))}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <button class="pfp-btn" id="editBtn" type="button" aria-label="이 채팅방 캐릭터 설정 수정" title="캐릭터 설정 수정">
+      <div class="avatar big" id="headAvatar"></div><span class="cam" aria-hidden="true">✎</span></button>
+    <button class="who" id="whoBtn" type="button" aria-label="채팅방 목록 열기"><b id="headName"></b><span id="status"></span></button>
+    <div class="menu">
+      <button class="ghost" id="listBtn" type="button">채팅방</button>
+      <button class="ghost" id="editBtn2" type="button">수정</button>
+      <button class="ghost" id="albumBtn" type="button">앨범</button>
+      <button class="ghost" id="setBtn" type="button">모델</button>
+      <button class="ghost" id="clearBtn" type="button">대화 지우기</button>
+    </div>
+  </header>
+
+  <div class="panel" id="listPanel" hidden>
+    <div class="rowp"><b style="flex:1">채팅방</b>
+      <button class="solid" id="newBtn" type="button">+ 새 채팅방</button></div>
+    <div class="clist" id="clist"></div>
+    <div class="rowp">
+      <button class="ghost" id="importBtn" type="button">파일에서 가져오기</button>
+      <button class="ghost" id="exportAllBtn" type="button">전체 내보내기</button>
+      <button class="ghost" id="closeList" type="button">닫기</button>
+      <input type="file" id="importFile" accept="application/json,.json" hidden>
+    </div>
+    <span>채팅방마다 캐릭터 설정, 대화, 앨범이 따로 저장돼. "수정"으로 언제든 설정을 바꿀 수 있어. 다른 기기로 옮길 땐 내보내기 파일을 가져오면 돼.</span>
+  </div>
+
+  <div class="panel" id="setPanel" hidden>
+    <b>대화 모델</b>
+    <div class="rowp"><select id="modelSel" aria-label="대화 모델">
+      <option value="Qwen3.5-2B-q4f16_1-MLC">기본 · Qwen3.5 2B (메모리 약 2.2GB)</option>
+      <option value="gemma-4-E2B-it-q4f16_1-MLC">한국어 자연스럽게 · Gemma 4 E2B (약 3.4GB)</option>
+      <option value="Qwen3.5-4B-q4f16_1-MLC">똑똑하게 · Qwen3.5 4B (약 3.9GB)</option>
+    </select><button class="solid" id="loadBtn" type="button">불러오기</button></div>
+    <div class="bar" id="loadBar" hidden><i id="loadFill"></i></div>
+    <span id="loadText">모델은 서버 없이 이 브라우저 안에서 돌아가. 처음 한 번만 받으면 다음부터는 저장된 걸 써서 빨라.</span>
+    <div class="rowp"><button class="ghost" id="delModel" type="button">받아둔 이 모델 지우기</button><button class="ghost" id="closeSet" type="button">닫기</button></div>
+  </div>
+
+  <div id="albumPanel" hidden></div>
+
+  <main id="thread" aria-live="polite"></main>
+  <form id="composer">
+    <textarea id="msg" rows="1" placeholder="메시지 보내기" aria-label="메시지"></textarea>
+    <button class="send" id="sendBtn" type="submit">보내기</button>
+  </form>
+
+  <section class="sheet" id="editor" hidden aria-label="캐릭터 설정 편집">
+    <header><b id="eTitle">캐릭터 설정</b>
+      <button class="ghost" id="eCancel" type="button">닫기</button>
+      <button class="solid" id="eSave" type="button">저장</button></header>
+    <div class="body">
+      <div class="field"><span class="lbl">프로필 사진</span>
+        <div class="pfprow"><div class="avatar" id="ePfpPreview"></div>
+          <button class="ghost" id="ePfpPick" type="button">사진 고르기</button>
+          <button class="ghost" id="ePfpReset" type="button">사진 빼기</button>
+          <input type="file" id="ePfpFile" accept="image/*" hidden></div></div>
+      <div class="sec">캐릭터 설정 · 전부 비워도 돼. 비운 칸은 캐릭터가 어울리게 알아서 정해.</div>
+      <div class="field"><label for="eName">이름 <span class="hint">비우면 국적·성별에 맞는 이름이 랜덤으로 들어가</span> <button class="ghost" id="eReroll" type="button" style="padding:2px 9px;font-size:12px">다른 이름 뽑기</button></label><input type="text" id="eName" maxlength="40" placeholder="예: 미야시타 아이"></div>
+      <div class="field"><label for="eAge">나이 <span class="hint">숫자도, 소년·청년·중년 같은 말도 돼</span></label><input type="text" id="eAge" maxlength="30" list="ageList" placeholder="예: 20살, 청년"></div>
+      <div class="field"><label for="eGender">성별</label><input type="text" id="eGender" maxlength="30" list="genderList" placeholder="예: 여자"></div>
+      <div class="field"><label for="eNation">국적</label><input type="text" id="eNation" maxlength="30" list="nationList" placeholder="예: 한국, 일본"></div>
+      <datalist id="nationList"><option value="한국"><option value="일본"><option value="중국"><option value="미국"><option value="영국"><option value="프랑스"><option value="독일"><option value="이탈리아"><option value="캐나다"><option value="호주"><option value="스페인"><option value="러시아"></datalist>
+      <datalist id="ageList"><option value="소년"><option value="소녀"><option value="10대"><option value="20살"><option value="청년"><option value="중년"><option value="노년"></datalist>
+      <datalist id="genderList"><option value="여자"><option value="남자"></datalist>
+      <div class="field"><label for="ePersona">성격이나 말투</label>
+        <textarea id="ePersona" maxlength="6000" placeholder="예:&#10;밝고 친화력 좋은 갸루. 다정한 반말.&#10;말장난을 좋아해서 자주 함."></textarea></div>
+      <div class="field"><label for="eMust">꼭 지켜줬으면 좋겠는 설정! <span class="req">제일 우선으로 지켜</span></label>
+        <textarea id="eMust" maxlength="6000" placeholder="예:&#10;나랑은 사귀는 사이야.&#10;상담원 같은 말투 절대 금지."></textarea></div>
+      <div class="field"><label for="ePrompt">기타 설정 <span class="hint">관계, 배경, 취미, 좋아하는 것 같은 나머지 전부</span></label>
+        <textarea id="ePrompt" maxlength="40000" placeholder="예:&#10;니지가사키 학원 2학년, 스쿨 아이돌 동호회.&#10;취미는 보드게임."></textarea></div>
+      <details class="peek" id="ePeek"><summary>실제로 들어가는 프롬프트 보기</summary><pre id="ePeekText"></pre></details>
+      <div class="sec">채팅방 설정</div>
+      <div class="field"><label for="eStatus">상태 메시지 <span class="hint">이름 밑에 보이는 한 줄</span></label><input type="text" id="eStatus" maxlength="60" placeholder="예: 동아리방에서 연습 중"></div>
+      <div class="field"><label for="eGreeting">첫 인사 <span class="hint">새 대화를 시작할 때 캐릭터가 먼저 보내는 말. 비워도 돼.</span></label>
+        <textarea id="eGreeting" rows="3" placeholder="예: 왔어?&#10;오늘 뭐 했어?"></textarea></div>
+      <div class="field"><label for="eUser">나를 부르는 이름 <span class="hint">비우면 따로 알려주지 않아</span></label><input type="text" id="eUser" maxlength="40" placeholder="예: 은소"></div>
+      <div class="field"><span class="lbl">테마 색</span><div class="swatches" id="eColors"></div></div>
+      <div class="field"><span class="lbl">옵션</span>
+        <label class="check"><input type="checkbox" id="eSplit"><span>메신저 톡처럼 짧게, 줄마다 말풍선 나누기<small>끄면 답장 한 덩어리를 말풍선 하나에 보여줘.</small></span></label>
+        <label class="check"><input type="checkbox" id="eFirst"><span>오랜만에 열면 캐릭터가 먼저 말 걸기<small>마지막 대화 후 30분 넘게 지나서 열었을 때.</small></span></label>
+      </div>
+      <div class="foot">
+        <button class="ghost" id="eDup" type="button">복제</button>
+        <button class="ghost" id="eExport" type="button">이 캐릭터 내보내기</button>
+        <button class="ghost danger" id="eDel" type="button">삭제</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script src="album.js"></script>
+<script>
+{
+const MODELS = ["claude-haiku-5-5","claude-sonnet-5-5","claude-opus-5-5"];
+const COLORS = ["#e2558f","#7b5cf0","#3b82c4","#1f9d8a","#e07a2e","#d4a514","#6b7280"];
+const DEF = {name:"새 캐릭터", status:"", avatar:null, age:"", gender:"", nation:"", persona:"", must:"", prompt:"", greeting:"", userName:"",
+  model:"claude-haiku-5-5", color:"#e2558f", split:true, speakFirst:false, raw:false};
+const WAIT_MS = 5000, AWAY_MS = 30*60*1000;
+/* always sent, even in raw mode: the character must know this is a text chat */
+const CHAT_RULE = `[채팅 상황] 지금 이 대화는 메신저 채팅이야. 둘은 같은 공간에 있지 않고, 각자 폰이나 컴퓨터로 톡을 주고받고 있어. 항상 이걸 기억하고 대답해.
+- 상대 얼굴, 표정, 행동은 볼 수 없어. 알 수 있는 건 상대가 보낸 글과 사진뿐이야.
+- 안아주기, 머리 쓰다듬기, 손잡기, 뭔가 건네주기처럼 옆에 있어야 할 수 있는 행동을 지금 하는 것처럼 쓰지 마. 하고 싶으면 "만나면 꼭 안아줄게"처럼 톡으로 보내는 말로 해.
+- *행동* 같은 지문이나 소설처럼 상황을 서술하는 문장은 쓰지 말고, 톡으로 보내는 말만 써.
+- 상대가 "와줘", "옆에 있어줘" 같은 말을 해도 지금은 떨어져서 채팅 중이라는 걸 알고 대답해.`;
+const $ = id => document.getElementById(id);
+const store = {
+  get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v);}catch(e){ return d; } },
+  set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); return true;}catch(e){ return false; } },
+  del(k){ try{ localStorage.removeItem(k);}catch(e){} }
+};
+const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+
+/* a character from any source (storage, import) made safe and complete */
+function clean(x, keepId){
+  x = (x && typeof x==="object") ? x : {};
+  const s = (v,n) => String(v==null?"":v).slice(0,n);
+  return {
+    id: keepId && typeof x.id==="string" ? x.id : uid(),
+    name: s(x.name||DEF.name,40), status: s(x.status,60),
+    avatar: typeof x.avatar==="string" && x.avatar.startsWith("data:image/") ? x.avatar : null,
+    age: s(x.age,30), gender: s(x.gender,30), nation: s(x.nation,30), persona: s(x.persona,6000), must: s(x.must,6000),
+    prompt: s(x.prompt,40000), greeting: s(x.greeting,2000), userName: s(x.userName,40),
+    model: MODELS.includes(x.model) ? x.model : DEF.model,
+    color: /^#[0-9a-f]{6}$/i.test(x.color||"") ? x.color : DEF.color,
+    split: x.split!==false, speakFirst: !!x.speakFirst, raw: !!x.raw
+  };
+}
+
+let chars = (store.get("cl.chars",[])||[]).map(c=>clean(c,true));
+let curId = store.get("cl.cur", null);
+let turns = [];
+let busy = false, replyTimer = null, replyPending = false, queued = false, gen = 0;
+const sleep = ms => new Promise(r=>setTimeout(r,ms));
+/* how long the next bubble "types" before it arrives, like a real person */
+const typeMs = s => Math.min(2600, 450 + s.length*65 + Math.random()*350);
+
+function cur(){ return chars.find(c=>c.id===curId) || null; }
+function saveChars(){ if(!store.set("cl.chars",chars)) note("저장 공간이 꽉 찼어. 프사가 있는 캐릭터를 몇 개 정리해줘."); }
+const turnsKey = id => "cl.turns."+id;
+function seed(c){ const g=c.greeting.trim(); return g ? [{role:"assistant",content:g,t:Date.now()}] : []; }
+function loadTurns(){ const c=cur(); turns = c ? (store.get(turnsKey(c.id),null) || seed(c)) : []; }
+function saveTurns(){ const c=cur(); if(!c) return; turns=turns.slice(-200); store.set(turnsKey(c.id),turns); }
+
+/* ---------- album: photos added on this device, one album per character ---------- */
+const ALB_RE = /\[\s*앨범\s*[:：]\s*(\d+)\s*\]/;
+const albumUI = DeviceAlbum.mount({
+  panel: $("albumPanel"), owner: curId,
+  title: () => (cur() ? cur().name : "캐릭터")+" 앨범",
+  hint: () => { const n=cur()?cur().name:"캐릭터"; return `이 사진이 무슨 장면인지 메신저 사진 설명처럼 한국어로 짧게 적어줘. 20자 안팎, 명사형으로 끝내. 이건 "${n}"의 앨범이라 사진 속 주인공이 보이면 "${n}"(이)라고 적어. 혼자 팔을 뻗어 찍은 구도면 '셀카'라고 적어. 따옴표 없이 설명만 답해.`; },
+  onChange: () => render()
+});
+$("albumBtn").onclick=()=>{ $("listPanel").hidden=true; $("setPanel").hidden=true; albumUI.toggle(); };
+
+/* ---------- settings ---------- */
+/* ---------- the model runs inside this browser (WebLLM, WebGPU): no server, no key ---------- */
+const WEBLLM_URL = "https://esm.run/@mlc-ai/web-llm@0.2.89";
+const MODEL_LIST = [...$("modelSel").options].map(o=>o.value);
+const MODEL_NAME = Object.fromEntries([...$("modelSel").options].map(o=>[o.value, o.textContent.split(" (")[0]]));
+const NO_GPU = "이 브라우저에선 WebGPU가 안 돼서 모델을 돌릴 수 없어. 컴퓨터의 크롬이나 엣지 최신 버전으로 열어줘.";
+let webllm=null, engine=null, engineModel=null, loading=null;
+function modelId(){ const m=store.get("cl.model", MODEL_LIST[0]); return MODEL_LIST.includes(m) ? m : MODEL_LIST[0]; }
+async function lib(){ if(!webllm) webllm = await import(WEBLLM_URL); return webllm; }
+function setLoad(text, frac){
+  $("loadText").textContent=text;
+  $("loadBar").hidden = frac==null; if(frac!=null) $("loadFill").style.width=Math.round(frac*100)+"%";
+}
+async function ensureEngine(){
+  const id=modelId();
+  if(engine && engineModel===id) return engine;
+  if(loading) return loading;
+  if(!navigator.gpu) throw new Error("nogpu");
+  $("setPanel").hidden=false;
+  loading=(async()=>{
+    const w=await lib();
+    if(engine){ try{ await engine.unload(); }catch(e){} engine=null; engineModel=null; }
+    setLoad("모델 준비 중…", 0);
+    const e=await w.CreateMLCEngine(id, {initProgressCallback:r=>{
+      const pct=Math.round((r.progress||0)*100);
+      setLoad("모델 불러오는 중 "+pct+"% · "+Math.round(r.timeElapsed||0)+"초", r.progress||0);
+      $("status").textContent="모델 불러오는 중 "+pct+"%";
+    }});
+    engine=e; engineModel=id;
+    setLoad(MODEL_NAME[id]+" 준비 완료! 이제 대화할 수 있어.", 1);
+    paintHeader(); return e;
+  })();
+  try{ return await loading; }
+  catch(err){ setLoad("모델을 못 불러왔어. 메모리가 부족하면 더 가벼운 모델을 골라줘.", null); paintHeader(); throw err; }
+  finally{ loading=null; }
+}
+async function paintCached(){
+  try{ const w=await lib();
+    for(const o of $("modelSel").options){ const has=await w.hasModelInCache(o.value); o.textContent=o.textContent.replace(" · 받아둠","")+(has?" · 받아둠":""); }
+  }catch(e){}
+}
+$("modelSel").value=modelId();
+$("setBtn").onclick=()=>{ $("listPanel").hidden=true; $("albumPanel").hidden=true; $("setPanel").hidden=!$("setPanel").hidden; if(!$("setPanel").hidden) paintCached(); };
+$("closeSet").onclick=()=>{ $("setPanel").hidden=true; };
+$("modelSel").onchange=()=>{ store.set("cl.model",$("modelSel").value); setLoad(engine && engineModel!==modelId() ? "다음 메시지부터 바뀐 모델을 불러올게. 지금 불러오려면 '불러오기'를 눌러." : "고른 모델로 대화해. '불러오기'를 누르면 미리 받아둬.", null); };
+$("loadBtn").onclick=()=>{ ensureEngine().then(()=>paintCached()).catch(err=>{ if(err&&err.message==="nogpu") setLoad(NO_GPU,null); }); };
+$("delModel").onclick=async()=>{
+  const id=modelId();
+  try{ if(engine && engineModel===id){ await engine.unload(); engine=null; engineModel=null; }
+    const w=await lib(); await w.deleteModelAllInfoInCache(id); setLoad(MODEL_NAME[id]+" 파일을 지웠어. 다음에 쓰면 다시 받아.", null); paintCached(); }
+  catch(e){ setLoad("지우기가 안 됐어. 다시 눌러줘.", null); }
+};
+
+/* ---------- avatar & theme ---------- */
+function avatarEl(c, cls, src){
+  const d=document.createElement("div"); d.className="avatar"+(cls?" "+cls:"");
+  const a = src!==undefined ? src : c && c.avatar;
+  if(a){ const i=new Image(); i.alt=""; i.src=a; d.append(i);} else d.textContent=((c&&c.name)||"?").trim().slice(0,1)||"?";
+  return d;
+}
+function paintHeader(){
+  const c=cur();
+  document.documentElement.style.setProperty("--accent", c ? c.color : DEF.color);
+  $("headAvatar").replaceWith(Object.assign(avatarEl(c,"big"),{id:"headAvatar"}));
+  $("headName").textContent = c ? c.name : "캐릭터 없음";
+  $("status").textContent = c ? (c.status || "탭해서 채팅방 바꾸기") : "";
+  $("msg").placeholder = c ? c.name+"한테 메시지 보내기" : "메시지 보내기";
+}
+
+/* ---------- character list ---------- */
+function lastTurn(id){ const c=chars.find(x=>x.id===id); const t = id===curId ? turns : (store.get(turnsKey(id),null) || (c?seed(c).map(m=>({...m,t:0})):[]));  /* an unopened room sorts by nothing */ return t.length ? t[t.length-1] : null; }
+function whenLabel(t){
+  const d=new Date(t), now=new Date();
+  return d.toDateString()===now.toDateString() ? hhmm(t) : (d.getMonth()+1)+"월 "+d.getDate()+"일";
+}
+function paintList(){
+  const box=$("clist"); box.textContent="";
+  /* like a messenger: the room with the latest message comes first */
+  const rooms=chars.map((c,i)=>({c,i,last:lastTurn(c.id)})).sort((a,b)=>((b.last&&b.last.t)||0)-((a.last&&a.last.t)||0) || a.i-b.i);
+  rooms.forEach(({c,last})=>{
+    const b=document.createElement("button"); b.type="button"; b.className="citem"+(c.id===curId?" on":"");
+    const d=document.createElement("div"); d.className="txt";
+    const n=document.createElement("b"); n.textContent=c.name;
+    const s=document.createElement("small");
+    if(last){
+      const lines=last.content.replace(new RegExp(ALB_RE.source,"g"),"").split("\n").map(x=>x.trim()).filter(Boolean);
+      s.textContent=(last.role==="user"?"나: ":"")+(lines.length ? lines[lines.length-1] : (last.photo?"사진":""));
+    } else s.textContent=c.status || "아직 대화가 없어";
+    d.append(n,s);
+    const meta=document.createElement("div"); meta.className="meta";
+    const w=document.createElement("span"); w.className="when"; w.textContent=last&&last.t ? whenLabel(last.t) : "";
+    const e=document.createElement("span"); e.className="edit"; e.textContent="수정"; e.setAttribute("role","button");
+    e.onclick=ev=>{ ev.stopPropagation(); $("listPanel").hidden=true; openEditor(c.id); };
+    meta.append(w,e);
+    b.append(avatarEl(c), d, meta);
+    b.onclick=()=>{ switchTo(c.id); $("listPanel").hidden=true; };
+    box.append(b);
+  });
+}
+function toggleList(){ $("setPanel").hidden=true; $("albumPanel").hidden=true; const p=$("listPanel"); p.hidden=!p.hidden; if(!p.hidden) paintList(); }
+$("listBtn").onclick=toggleList; $("whoBtn").onclick=toggleList;
+$("closeList").onclick=()=>{ $("listPanel").hidden=true; };
+$("newBtn").onclick=()=>{ $("listPanel").hidden=true; openEditor(null); };
+function editCurrent(){ $("listPanel").hidden=true; $("setPanel").hidden=true; $("albumPanel").hidden=true; if(cur()) openEditor(curId); else openEditor(null); }
+$("editBtn").onclick=editCurrent; $("editBtn2").onclick=editCurrent;
+
+function flushPending(){
+  /* a message is waiting for its reply timer: send it now for the character it belongs to */
+  if(replyPending){ clearTimeout(replyTimer); replyTimer=null; replyPending=false; askChar(null); }
+}
+function switchTo(id){
+  if(id===curId) return;
+  flushPending();
+  queued=false; curId=id; store.set("cl.cur",curId); albumUI.setOwner(id); loadTurns(); paintHeader(); render();
+  setTimeout(maybeSpeakFirst, 500);
+}
+
+/* ---------- import / export ---------- */
+function download(name, obj){
+  const url=URL.createObjectURL(new Blob([JSON.stringify(obj,null,2)],{type:"application/json"}));
+  const a=document.createElement("a"); a.href=url; a.download=name; document.body.append(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url), 2000);
+}
+const strip = c => { const {id, ...rest}=c; return rest; };
+$("exportAllBtn").onclick=()=>{ if(!chars.length) return note("내보낼 캐릭터가 없어."); download("characters.json",{characters:chars.map(strip)}); };
+$("importBtn").onclick=()=>$("importFile").click();
+$("importFile").onchange=e=>{
+  const f=e.target.files&&e.target.files[0]; e.target.value=""; if(!f) return;
+  const r=new FileReader();
+  r.onload=()=>{
+    let data; try{ data=JSON.parse(r.result); }catch(err){ return note("이 파일은 읽을 수 없어. 내보내기로 만든 .json 파일인지 확인해줘."); }
+    const list = Array.isArray(data) ? data : Array.isArray(data&&data.characters) ? data.characters : (data&&data.name!==undefined ? [data] : []);
+    if(!list.length) return note("파일 안에 캐릭터가 없어.");
+    const added=list.map(x=>clean(x,false)); chars.push(...added); saveChars(); paintList();
+    if(!cur()) switchTo(added[0].id);
+    note(added.length+"명을 가져왔어.");
+  };
+  r.readAsText(f);
+};
+
+/* ---------- editor ---------- */
+let draft=null, draftIsNew=false;
+function paintSwatches(){
+  const box=$("eColors"); box.textContent="";
+  COLORS.forEach(col=>{ const b=document.createElement("button"); b.type="button"; b.className="sw"; b.style.background=col;
+    b.setAttribute("aria-label","색 "+col); b.setAttribute("aria-pressed", String(draft.color===col));
+    b.onclick=()=>{ draft.color=col; paintSwatches(); }; box.append(b); });
+}
+function paintPreview(){ $("ePfpPreview").replaceWith(Object.assign(avatarEl({name:$("eName").value||pendingName||draft.name},"",draft.avatar),{id:"ePfpPreview"})); }
+function openEditor(id){
+  const src = id ? chars.find(c=>c.id===id) : null;
+  draftIsNew = !src; draft = src ? {...src} : clean(DEF,false);
+  $("eTitle").textContent = draftIsNew ? "새 채팅방 만들기" : "캐릭터 설정 수정";
+  $("eSave").textContent = draftIsNew ? "만들기" : "저장";
+  $("eName").value = draftIsNew ? "" : draft.name;
+  $("eAge").value=draft.age; $("eGender").value=draft.gender; $("eNation").value=draft.nation; $("ePersona").value=draft.persona; $("eMust").value=draft.must;
+  $("ePeek").open=false;
+  $("eStatus").value=draft.status; $("ePrompt").value=draft.prompt; $("eGreeting").value=draft.greeting;
+  $("eUser").value=draft.userName;
+  $("eSplit").checked=draft.split; $("eFirst").checked=draft.speakFirst;
+  $("eDup").hidden=$("eExport").hidden=$("eDel").hidden=draftIsNew;
+  resetDel(); paintSwatches(); refreshName(); paintPreview();
+  $("editor").hidden=false; $("editor").querySelector(".body").scrollTop=0; $("eName").focus();
+}
+function readDraft(){
+  return clean({...draft, name:$("eName").value.trim()||DEF.name, status:$("eStatus").value.trim(),
+    age:$("eAge").value.trim(), gender:$("eGender").value.trim(), nation:$("eNation").value.trim(), persona:$("ePersona").value, must:$("eMust").value,
+    prompt:$("ePrompt").value, greeting:$("eGreeting").value, userName:$("eUser").value.trim(),
+    model:draft.model, split:$("eSplit").checked, speakFirst:$("eFirst").checked, raw:false}, true);
+}
+$("eName").addEventListener("input", paintPreview);
+/* see exactly what the character will be told, built from the fields as they are now */
+function paintPeek(){ if(!$("ePeek").open) return; const d=readDraft(); if(!$("eName").value.trim()) d.name=pendingName||"(랜덤 이름)"; $("ePeekText").textContent=systemPrompt(d); }
+$("ePeek").addEventListener("toggle", paintPeek);
+["eName","eAge","eGender","eNation","ePersona","eMust","ePrompt","eUser","eSplit"].forEach(id=>$(id).addEventListener("input", paintPeek));
+/* empty name: a random one that fits the nationality and gender, shown in the box before saving */
+const NAME_POOL={
+  "한국":{f:["서아","하린","유나","지안","소율","윤슬","새봄","예린","수아","다은"],m:["시우","도윤","이안","한결","라온","해온","준서","지호","태윤","은찬"]},
+  "일본":{f:["하루카","유이","사쿠라","미오","아오이","리코","히나","나나미","츠바키","카에데"],m:["하루토","소타","렌","유토","카이토","리쿠","히로","하야토","슌","타쿠미"]},
+  "중국":{f:["리메이","왕팡","천징","장위","류신","자오리","쑤란","린위"],m:["왕하오","리웨이","천천","장밍","류양","자오레이","쑨펑","저우제"]},
+  "영어":{f:["에밀리","올리비아","소피아","클로이","그레이스","릴리","해나","엘라"],m:["제임스","리암","노아","에단","올리버","루카스","헨리","잭"]},
+  "프랑스":{f:["클레르","아멜리","카미유","레아","마농","쥘리에트"],m:["루이","레오","가브리엘","위고","쥘리앙","앙투안"]},
+  "독일":{f:["안나","레나","미아","한나","클라라","에마"],m:["루카스","펠릭스","막스","요나스","레온","파울"]},
+  "이탈리아":{f:["줄리아","소피아","키아라","마르티나","알레시아","비앙카"],m:["마르코","루카","알레산드로","로렌초","마테오","레오나르도"]},
+  "스페인":{f:["루시아","마리아","카르멘","파울라","엘레나","이네스"],m:["파블로","하비에르","알레한드로","다니엘","카를로스","우고"]},
+  "러시아":{f:["아냐","나타샤","소냐","올가","타냐","카탸"],m:["알렉세이","드미트리","이반","미하일","세르게이","니키타"]}
+};
+const NATION_ALIAS={"미국":"영어","영국":"영어","캐나다":"영어","호주":"영어","뉴질랜드":"영어","아일랜드":"영어"};
+function pickName(){
+  const n=$("eNation").value.trim(), g=$("eGender").value.trim();
+  let key="한국";
+  for(const k of Object.keys(NATION_ALIAS)) if(n.includes(k)) key=NATION_ALIAS[k];
+  for(const k of Object.keys(NAME_POOL)) if(n.includes(k)) key=k;
+  const sex = /여|소녀|female|woman|girl/i.test(g) ? "f" : /남|소년|male|man|boy/i.test(g) ? "m" : (Math.random()<0.5?"f":"m");
+  const list=NAME_POOL[key][sex];
+  let name; do{ name=list[Math.floor(Math.random()*list.length)]; }while(list.length>1 && name===pendingName);
+  return name;
+}
+let pendingName="";
+function refreshName(){ pendingName=pickName(); $("eName").placeholder="비워두면: "+pendingName; paintPeek(); paintPreview(); }
+$("eReroll").onclick=()=>{ $("eName").value=""; refreshName(); paintPreview(); };
+["eNation","eGender"].forEach(id=>$(id).addEventListener("input",()=>{ if(!$("eName").value.trim()) refreshName(); }));
+function fillRandomName(){ if(!$("eName").value.trim()) $("eName").value=pendingName||pickName(); }
+$("eCancel").onclick=()=>{ $("editor").hidden=true; if(!chars.length) openEditor(null); };
+$("eSave").onclick=()=>{
+  fillRandomName();
+  const c=readDraft();
+  if(draftIsNew){ chars.push(c); saveChars(); $("editor").hidden=true; switchTo(c.id); note("채팅방을 만들었어. 이제 얘기해봐."); return; }
+  const i=chars.findIndex(x=>x.id===c.id); const old=chars[i]; chars[i]=c; saveChars();
+  if(c.id===curId){
+    /* if the chat is still just the old greeting, start over with the new one */
+    const untouched = turns.every(m=>m.role==="assistant") && turns.length<=1;
+    if(untouched && old.greeting!==c.greeting){ turns=seed(c); saveTurns(); }
+    paintHeader(); render();
+  }
+  $("editor").hidden=true; note("설정을 저장했어.");
+};
+$("eDup").onclick=()=>{ const c=clean({...readDraft(), name:readDraft().name+" (복사본)"},false); chars.push(c); saveChars(); $("editor").hidden=true; switchTo(c.id); openEditor(c.id); };
+$("eExport").onclick=()=>download("character.json",{characters:[strip(readDraft())]});
+function resetDel(){ const b=$("eDel"); delete b.dataset.arm; b.textContent="삭제"; }
+$("eDel").onclick=()=>{
+  const b=$("eDel");
+  if(!b.dataset.arm){ b.dataset.arm="1"; b.textContent="대화까지 지워져. 정말 삭제?"; setTimeout(()=>{ if(b.dataset.arm) resetDel(); },3500); return; }
+  const id=draft.id; chars=chars.filter(c=>c.id!==id); saveChars(); albumUI.removeOwner(id); store.del(turnsKey(id)); store.del("cl.firstAt."+id);
+  $("editor").hidden=true;
+  if(id===curId){ curId=null; if(chars.length) switchTo(chars[0].id); else { store.del("cl.cur"); loadTurns(); paintHeader(); render(); openEditor(null); } }
+};
+$("ePfpPick").onclick=()=>$("ePfpFile").click();
+$("ePfpReset").onclick=()=>{ draft.avatar=null; paintPreview(); };
+$("ePfpFile").onchange=e=>{
+  const f=e.target.files&&e.target.files[0]; e.target.value=""; if(!f) return;
+  const r=new FileReader();
+  r.onload=()=>{ const img=new Image(); img.onload=()=>{
+    const S=256, c=document.createElement("canvas"); c.width=c.height=S; const s=Math.min(img.width,img.height);
+    c.getContext("2d").drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,S,S);
+    draft.avatar=c.toDataURL("image/jpeg",0.85); paintPreview(); }; img.src=r.result; };
+  r.readAsDataURL(f);
+};
+
+/* ---------- rendering ---------- */
+function hhmm(t){ return new Date(t||Date.now()).toLocaleTimeString("ko-KR",{hour:"numeric",minute:"2-digit"}); }
+function herRow(m,cont,c,notime){
+  const row=document.createElement("div"); row.className="row her"+(cont?" cont":"")+(notime?" notime":"");
+  const st=document.createElement("div"); st.className="stack";
+  const text = m.content.replace(new RegExp(ALB_RE.source,"g"),"").replace(/\n{3,}/g,"\n\n").trim();
+  const parts = c.split ? text.split(/\n+/).map(s=>s.trim()).filter(Boolean) : (text ? [text] : []);
+  parts.forEach(line=>{ const b=document.createElement("div"); b.className="bubble"; b.textContent=line; st.append(b); });
+  if(m.photo) st.append(photoCard(m.photo, c));
+  row.append(avatarEl(c), st);
+  const tm=document.createElement("span"); tm.className="time"; tm.textContent=hhmm(m.t); row.append(tm);
+  return row;
+}
+function photoCard(id, c){
+  const p=albumUI.byId(id), box=document.createElement("figure"); box.className="photo";
+  if(p){ const img=new Image(); img.alt=p.cap||(c.name+"이(가) 보낸 사진"); img.src=p.img; box.append(img); }
+  else { box.classList.add("gone"); const s=document.createElement("span"); s.textContent="이 기기 앨범에 없는 사진이야"; box.append(s); }
+  const cap=document.createElement("figcaption"), t=document.createElement("span"); t.textContent=p?p.cap:""; cap.append(t);
+  if(p){ const a=document.createElement("a"); a.href=p.img; a.download=(p.name||"photo").replace(/\.[^.]+$/,"")+".jpg"; a.textContent="저장"; cap.append(a); }
+  box.append(cap); return box;
+}
+function meRow(m,notime){
+  const row=document.createElement("div"); row.className="row me"+(notime?" notime":"");
+  const tm=document.createElement("span"); tm.className="time"; tm.textContent=hhmm(m.t);
+  const st=document.createElement("div"); st.className="stack";
+  const b=document.createElement("div"); b.className="bubble"; b.textContent=m.content; st.append(b);
+  row.append(tm, st); return row;
+}
+function render(){
+  const th=$("thread"); th.textContent=""; const c=cur();
+  if(!c){ note("캐릭터를 먼저 만들어줘."); return; }
+  const day=document.createElement("div"); day.className="day";
+  day.textContent=new Date().toLocaleDateString("ko-KR",{month:"long",day:"numeric",weekday:"short"}); th.append(day);
+  let prev=null;
+  turns.forEach((m,i)=>{
+    /* like a messenger: in a run of bubbles sent the same minute, only the last one shows the time */
+    const nx=turns[i+1], notime=!!(nx && nx.role===m.role && hhmm(nx.t)===hhmm(m.t));
+    th.append(m.role==="user"?meRow(m,notime):herRow(m,prev==="assistant",c,notime)); prev=m.role; });
+  th.scrollTop=th.scrollHeight;
+}
+function note(text){ const n=document.createElement("div"); n.className="note"; n.textContent=text; $("thread").append(n); $("thread").scrollTop=1e9; }
+
+/* ---------- talking to Claude ---------- */
+function systemPrompt(c){
+  const name=c.name.trim()||"캐릭터", open="(정하지 않음)";
+  const persona=c.persona.trim(), must=c.must.trim(), etc=c.prompt.trim();
+  let s = `너는 지금 메신저에서 상대와 채팅하는 "${name}"(이)야. 아래 설정대로 ${name}(으)로서만 답해.`
+    + `\n\n[기본 정보]\n- 이름: ${name}\n- 나이: ${c.age||open}\n- 성별: ${c.gender||open}\n- 국적: ${c.nation||open}`
+    + "\n대화 언어: 국적과 상관없이 상대가 쓰는 언어로 대화해. 설정에서 다른 언어를 쓰라고 했으면 그걸 따라."
+    + `\n\n[성격과 말투]\n${persona||open}`;
+  if(must) s += `\n\n[꼭 지켜야 할 설정] 아래 내용은 무슨 일이 있어도 반드시 지켜. 다른 어떤 설정이나 규칙보다 먼저야.\n${must}`;
+  if(etc) s += `\n\n[기타 설정]\n${etc}`;
+  if(!c.age || !c.gender || !c.nation || !persona)
+    s += "\n\n[정하지 않은 항목] \"(정하지 않음)\"인 항목은 이름과 다른 설정에 어울리게 네가 자연스럽게 정해. 한 번 정하면, 특히 지금까지 대화에서 이미 말한 내용은 대화 내내 바꾸지 마.";
+  s += "\n\n"+CHAT_RULE;
+  if(c.userName) s += `\n\n[상대] 지금 채팅하는 상대는 "${c.userName}"이야.`;
+  if(c.split) s += "\n\n[말투 형식] 메신저로 톡 보내듯이 써. 한 줄이 말풍선 하나야. 보통 1~4줄, 줄마다 짧게. 줄바꿈으로 말풍선을 나눠. 마크다운, 제목, 번호 목록은 쓰지 마.";
+  const photos = albumUI.list();
+  if(photos.length){
+    s += "\n\n[사진 보내기] 너는 아래 앨범에 있는 사진을 보낼 수 있어. 보내려면 답장 안에 따로 한 줄로 \"[앨범: 번호]\"를 써. 한 답에 최대 1장. 상대가 이번 메시지에서 사진을 달라고 하면 설명이 가장 잘 맞는 사진을 바로 보내고, 거절하거나 다른 사진으로 바꾸지 마. 달라고 하지 않았을 땐 대화가 길게 이어질 때 아주 가끔만 먼저 보내. 사진 속 주인공은 너 자신이야.\n앨범:\n"
+      + photos.map((p,i)=>"  "+(i+1)+"번: "+String(p.cap||p.name||"설명 없음").replace(/[\n\[\]]/g," ")).join("\n");
+    const recent=[...new Set(turns.slice(-20).map(m=>m.photo).filter(Boolean))].map(id=>photos.findIndex(p=>p.id===id)+1).filter(n=>n>0);
+    if(recent.length) s += "\n최근에 이미 보낸 사진: "+recent.map(n=>n+"번").join(", ")+". 상대가 콕 집어 다시 달라고 하지 않는 한 또 보내지 마.";
+  }
+  s += "\n\n[주의] 대화의 중심은 상대가 방금 보낸 메시지야. AI라는 말이나 설정·규칙 설명은 하지 말고 그냥 캐릭터로 대화해.";
+  /* last word: whatever the person wrote for this character beats every built-in rule above */
+  s += "\n\n[우선순위] 이 대화에서 가장 우선하는 건 사용자가 직접 쓴 캐릭터 설정이야. [기본 정보], [성격과 말투], [꼭 지켜야 할 설정], [기타 설정], [상대]가 여기에 들어가고, 그중에서도 [꼭 지켜야 할 설정]이 제일 먼저야. [채팅 상황], [말투 형식], [사진 보내기], [주의] 같은 기본 규칙이 사용자 설정과 부딪히면 무조건 사용자 설정을 따라. 기본 규칙은 사용자 설정이 정하지 않은 부분만 채우는 용도야.";
+  return s;
+}
+function apiMessages(list, extra){
+  const out=[];
+  list.slice(-20).forEach(m=>{
+    const role=m.role==="user"?"user":"assistant";
+    if(out.length && out[out.length-1].role===role) out[out.length-1].content += "\n"+m.content;
+    else out.push({role, content:m.content});
+  });
+  while(out.length && out[0].role!=="user") out.shift();
+  if(extra){ if(out.length && out[out.length-1].role==="user") out[out.length-1].content += "\n"+extra; else out.push({role:"user",content:extra}); }
+  return out;
+}
+function typingRow(c){
+  const typing=document.createElement("div"); typing.className="row her typing";
+  const ts=document.createElement("div"); ts.className="stack";
+  const tb=document.createElement("div"); tb.className="bubble"; tb.innerHTML='<span class="dots"><span></span><span></span><span></span></span>';
+  ts.append(tb); typing.append(avatarEl(c), ts); $("thread").append(typing); $("thread").scrollTop=1e9;
+  return typing;
+}
+function pushTurnFor(cid, turn){
+  if(curId===cid){ turns.push(turn); saveTurns(); render(); }
+  else { const other=store.get(turnsKey(cid),[])||[]; other.push(turn); store.set(turnsKey(cid),other.slice(-200)); }
+}
+async function askChar(extra){
+  const c=cur(); if(!c) return;
+  if(busy){ if(!extra) queued=true; return; }
+  let msgs=apiMessages(turns, extra); if(!msgs.length || msgs[msgs.length-1].role!=="user") return;
+  /* small models have a short memory (4096 tokens): keep only the most recent conversation */
+  while(msgs.length>1 && msgs.reduce((n,m)=>n+m.content.length,0)>2400){ msgs.shift(); while(msgs.length && msgs[0].role!=="user") msgs.shift(); }
+  if(!msgs.length) return;
+  const cid=c.id;
+  busy=true; $("sendBtn").disabled=true;
+  let typing=null;
+  try{
+    let eng;
+    try{ eng=await ensureEngine(); }
+    catch(err){ throw new Error(err&&err.message==="nogpu" ? NO_GPU : "모델을 못 불러왔어. 메모리가 부족하면 위쪽 '모델'에서 더 가벼운 걸 골라줘."); }
+    $("status").textContent="입력 중…"; typing=typingRow(c);
+    const sys=systemPrompt(c), msgsOut=msgs.map(m=>({...m}));
+    let messages;
+    if(/^gemma/i.test(engineModel)){ msgsOut[0].content=sys+"\n\n---\n\n"+msgsOut[0].content; messages=msgsOut; }   /* Gemma has no system role */
+    else messages=[{role:"system",content:sys}, ...msgsOut];
+    const req={messages, temperature:0.8, top_p:0.9, max_tokens:400};
+    if(/^Qwen/i.test(engineModel)) req.extra_body={enable_thinking:false};
+    const out=await eng.chat.completions.create(req);
+    const reply=String((out.choices&&out.choices[0]&&out.choices[0].message&&out.choices[0].message.content)||"").replace(/<think>[\s\S]*?<\/think>/g,"").trim();
+    if(!reply) throw new Error("답장이 비어서 왔어. 한 번 더 보내줘.");
+    /* one line = one bubble, delivered one at a time with typing dots in between */
+    const parts = c.split ? reply.split(/\n+/).map(x=>x.trim()).filter(Boolean) : [reply], g=gen;
+    const am=reply.match(ALB_RE), pick=am ? albumUI.list()[parseInt(am[1],10)-1] : null;
+    let photo=null;
+    if(pick){
+      const lastUser=[...turns].reverse().find(m=>m.role==="user");
+      const again=!!(lastUser && /다시|또|그\s*사진/.test(lastUser.content));
+      if(again || !turns.slice(-20).some(m=>m.photo===pick.id)) photo=pick.id;
+    }
+    typing.remove(); typing=null;
+    for(let i=0;i<parts.length;i++){
+      if(i>0){
+        if(curId===cid) typing=typingRow(c);
+        await sleep(typeMs(parts[i])); if(typing){ typing.remove(); typing=null; }
+      }
+      if(g!==gen) break;   /* chat was cleared meanwhile */
+      const turn={role:"assistant",content:parts[i],t:Date.now()};
+      if(photo && ALB_RE.test(parts[i])){ turn.photo=photo; photo=null; }
+      /* a line that was only the photo marker and carries no photo would be an empty bubble */
+      if(!turn.photo && !parts[i].replace(new RegExp(ALB_RE.source,"g"),"").trim()) continue;
+      pushTurnFor(cid,turn);
+    }
+  }catch(err){
+    if(typing) typing.remove(); if(curId===cid) note(err.message || "답장이 중간에 끊겼어. 한 번 더 보내줘.");
+  }finally{
+    busy=false; $("sendBtn").disabled=false; paintHeader();
+    /* a message sent while the character was still typing gets its own reply now */
+    if(queued){ queued=false; if(!replyPending) setTimeout(()=>askChar(null),400); }
+  }
+}
+
+/* ---------- sending: wait 5s after a send; typing pauses the wait ---------- */
+const box=$("msg");
+function scheduleReply(){
+  clearTimeout(replyTimer); replyPending=true; $("status").textContent="읽음";
+  replyTimer=setTimeout(()=>{ replyTimer=null; replyPending=false; askChar(null); }, WAIT_MS);
+}
+box.addEventListener("input",()=>{
+  box.style.height="auto"; box.style.height=Math.min(box.scrollHeight,120)+"px";
+  if(!replyPending) return;
+  if(box.value.trim()){ clearTimeout(replyTimer); replyTimer=null; $("status").textContent="읽음 · 기다리는 중"; }
+  else if(!replyTimer) scheduleReply();
+});
+box.addEventListener("keydown",e=>{ if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){ e.preventDefault(); $("composer").requestSubmit(); }});
+$("composer").addEventListener("submit",e=>{
+  e.preventDefault();
+  if(!cur()) return openEditor(null);
+  const text=box.value.trim(); if(!text) return;
+  box.value=""; box.style.height="auto"; box.focus();
+  turns.push({role:"user",content:text,t:Date.now()}); saveTurns(); render();
+  scheduleReply();
+});
+$("sendBtn").addEventListener("mousedown",e=>e.preventDefault());
+$("sendBtn").addEventListener("touchend",e=>{ e.preventDefault(); if(!$("sendBtn").disabled) $("composer").requestSubmit(); },{passive:false});
+
+$("clearBtn").onclick=()=>{
+  const b=$("clearBtn"), c=cur(); if(!c) return;
+  if(b.dataset.arm){ gen++; queued=false; clearTimeout(replyTimer); replyPending=false; turns=seed(c); saveTurns(); render(); b.textContent="대화 지우기"; delete b.dataset.arm; return; }
+  b.dataset.arm="1"; b.textContent="정말 지울까?";
+  setTimeout(()=>{ if(b.dataset.arm){ delete b.dataset.arm; b.textContent="대화 지우기"; } },3000);
+};
+
+/* ---------- the character speaks first after a while away (opt-in per character) ---------- */
+function maybeSpeakFirst(){
+  const c=cur(); if(!c || !c.speakFirst || !engine || busy) return;
+  const last = turns.length ? (turns[turns.length-1].t||0) : 0, now=Date.now();
+  const fk="cl.firstAt."+c.id;
+  if(!last || now-last < AWAY_MS || now-store.get(fk,0) < AWAY_MS) return;
+  store.set(fk, now);
+  const gapMin=Math.round((now-last)/60000);
+  const gap = gapMin>=1440 ? Math.round(gapMin/1440)+"일" : gapMin>=60 ? Math.round(gapMin/60)+"시간" : gapMin+"분";
+  const clock = new Date().toLocaleString("ko-KR",{weekday:"short",hour:"numeric",minute:"2-digit"});
+  askChar("(상황 메모, 캐릭터에게만 보임: 마지막 대화 후 약 "+gap+"이 지났고, 지금은 "+clock+"이야. 상대가 방금 채팅방을 열었어. 먼저 보내고 싶은 말을 짧게 보내. 이 메모는 언급하지 마.)");
+}
+
+/* ---------- start ---------- */
+if(!cur() && chars.length){ curId=chars[0].id; store.set("cl.cur",curId); }
+loadTurns(); paintHeader(); render();
+if(!chars.length) openEditor(null);
+if(!navigator.gpu) note(NO_GPU);
+setTimeout(maybeSpeakFirst, 800);
+}
+</script>
+</body>
+</html>
