@@ -148,9 +148,12 @@ form#composer{display:flex;gap:8px;align-items:flex-end;padding:10px 16px calc(1
       <option value="Qwen3.5-2B-q4f16_1-MLC">기본 · Qwen3.5 2B (메모리 약 2.2GB)</option>
       <option value="gemma-4-E2B-it-q4f16_1-MLC">한국어 자연스럽게 · Gemma 4 E2B (약 3.4GB)</option>
       <option value="Qwen3.5-4B-q4f16_1-MLC">똑똑하게 · Qwen3.5 4B (약 3.9GB)</option>
+      <option value="gguf:LGAI-EXAONE/EXAONE-4.0-1.2B-GGUF|EXAONE-4.0-1.2B-Q4_K_M.gguf">한국 모델 · LG EXAONE 4.0 1.2B (약 0.8GB)</option>
+      <option value="gguf:cherryDavid/HyperCLOVAX-SEED-Text-Instruct-1.5B-Q4_K_M-GGUF|hyperclovax-seed-text-instruct-1.5b-q4_k_m.gguf">한국 모델 · 네이버 HyperCLOVA X SEED 1.5B (약 1.1GB)</option>
+      <option value="gguf:TaeyoungLeeJack/kanana-1.5-2.1b-instruct-2505-Q4_K_M-GGUF|kanana-1.5-2.1b-instruct-2505-q4_k_m.gguf">한국 모델 · 카카오 Kanana 1.5 2.1B (약 1.5GB)</option>
     </select><button class="solid" id="loadBtn" type="button">불러오기</button></div>
     <div class="bar" id="loadBar" hidden><i id="loadFill"></i></div>
-    <span id="loadText">모델은 서버 없이 이 브라우저 안에서 돌아가. 처음 한 번만 받으면 다음부터는 저장된 걸 써서 빨라.</span>
+    <span id="loadText">모델은 서버 없이 이 브라우저 안에서 돌아가. 처음 한 번만 받으면 이 기기에 저장돼서 다음부터는 빨라.</span>
     <div class="rowp"><button class="ghost" id="delModel" type="button">받아둔 이 모델 지우기</button><button class="ghost" id="closeSet" type="button">닫기</button></div>
   </div>
 
@@ -270,45 +273,67 @@ const albumUI = DeviceAlbum.mount({
 $("albumBtn").onclick=()=>{ $("listPanel").hidden=true; $("setPanel").hidden=true; albumUI.toggle(); };
 
 /* ---------- settings ---------- */
-/* ---------- the model runs inside this browser (WebLLM, WebGPU): no server, no key ---------- */
+/* ---------- the model runs inside this browser: no server, no key ----------
+   WebLLM (WebGPU) for Qwen/Gemma, wllama (llama.cpp, GGUF files from Hugging Face) for the Korean models */
 const WEBLLM_URL = "https://esm.run/@mlc-ai/web-llm@0.2.89";
+const WLLAMA_URL = "https://cdn.jsdelivr.net/npm/@wllama/wllama@4.0.0/esm/index.js";
+const WLLAMA_WASM = "https://cdn.jsdelivr.net/npm/@wllama/wllama@4.0.0/esm/wasm/wllama.wasm";
 const MODEL_LIST = [...$("modelSel").options].map(o=>o.value);
 const MODEL_NAME = Object.fromEntries([...$("modelSel").options].map(o=>[o.value, o.textContent.split(" (")[0]]));
-const NO_GPU = "이 브라우저에선 WebGPU가 안 돼서 모델을 돌릴 수 없어. 컴퓨터의 크롬이나 엣지 최신 버전으로 열어줘.";
-let webllm=null, engine=null, engineModel=null, loading=null;
+const NO_GPU = "이 브라우저에선 WebGPU가 안 돼서 이 모델을 돌릴 수 없어. 컴퓨터의 크롬이나 엣지 최신 버전으로 열거나, 한국 모델(EXAONE, HyperCLOVA X, Kanana)을 골라줘.";
+/* "gguf:repo|file" means a GGUF file on Hugging Face; anything else is a WebLLM model id */
+function spec(id){ if(id.startsWith("gguf:")){ const [repo,file]=id.slice(5).split("|"); return {kind:"gguf", repo, file}; } return {kind:"webllm"}; }
+let webllm=null, wllamaLib=null, engine=null, engineModel=null, loading=null;
 function modelId(){ const m=store.get("cl.model", MODEL_LIST[0]); return MODEL_LIST.includes(m) ? m : MODEL_LIST[0]; }
 async function lib(){ if(!webllm) webllm = await import(WEBLLM_URL); return webllm; }
+async function wl(){ if(!wllamaLib) wllamaLib = await import(WLLAMA_URL); return wllamaLib; }
 function setLoad(text, frac){
   $("loadText").textContent=text;
   $("loadBar").hidden = frac==null; if(frac!=null) $("loadFill").style.width=Math.round(frac*100)+"%";
 }
+function showPct(frac, extra){
+  const pct=Math.round((frac||0)*100);
+  setLoad("모델 불러오는 중 "+pct+"%"+(extra?" · "+extra:""), frac||0);
+  $("status").textContent="모델 불러오는 중 "+pct+"%";
+}
 async function ensureEngine(){
-  const id=modelId();
+  const id=modelId(), sp=spec(id);
   if(engine && engineModel===id) return engine;
   if(loading) return loading;
-  if(!navigator.gpu) throw new Error("nogpu");
+  if(sp.kind==="webllm" && !navigator.gpu) throw new Error("nogpu");
   $("setPanel").hidden=false;
   loading=(async()=>{
-    const w=await lib();
     if(engine){ try{ await engine.unload(); }catch(e){} engine=null; engineModel=null; }
     setLoad("모델 준비 중…", 0);
-    const e=await w.CreateMLCEngine(id, {initProgressCallback:r=>{
-      const pct=Math.round((r.progress||0)*100);
-      setLoad("모델 불러오는 중 "+pct+"% · "+Math.round(r.timeElapsed||0)+"초", r.progress||0);
-      $("status").textContent="모델 불러오는 중 "+pct+"%";
-    }});
-    engine=e; engineModel=id;
+    if(sp.kind==="webllm"){
+      const w=await lib();
+      const e=await w.CreateMLCEngine(id, {initProgressCallback:r=>showPct(r.progress, Math.round(r.timeElapsed||0)+"초")});
+      engine={chat:req=>e.chat.completions.create(req), unload:()=>e.unload()};
+    } else {
+      const W=await wl();
+      const w=new W.Wllama({default:WLLAMA_WASM}, W.LoggerWithoutDebug ? {logger:W.LoggerWithoutDebug} : {});
+      await w.loadModelFromHF({repo:sp.repo, file:sp.file}, {n_ctx:4096,
+        progressCallback:({loaded,total})=>{ const f=total?loaded/total:0; showPct(f, (loaded/1e9).toFixed(2)+" / "+(total/1e9).toFixed(2)+"GB"); if(f>=1) setLoad("다 받았어. 모델 올리는 중…", 1); }});
+      engine={chat:req=>w.createChatCompletion({...req, stream:false}), unload:()=>w.exit()};
+    }
+    engineModel=id;
     setLoad(MODEL_NAME[id]+" 준비 완료! 이제 대화할 수 있어.", 1);
-    paintHeader(); return e;
+    paintHeader(); return engine;
   })();
   try{ return await loading; }
   catch(err){ setLoad("모델을 못 불러왔어. 메모리가 부족하면 더 가벼운 모델을 골라줘.", null); paintHeader(); throw err; }
   finally{ loading=null; }
 }
+async function ggufCached(){
+  try{ const W=await wl(); return (await new W.ModelManager().getModels()).filter(m=>m.size>0); }catch(e){ return []; }
+}
 async function paintCached(){
-  try{ const w=await lib();
-    for(const o of $("modelSel").options){ const has=await w.hasModelInCache(o.value); o.textContent=o.textContent.replace(" · 받아둠","")+(has?" · 받아둠":""); }
-  }catch(e){}
+  const gg=await ggufCached();
+  for(const o of $("modelSel").options){
+    const sp=spec(o.value); let has=false;
+    try{ has = sp.kind==="gguf" ? gg.some(m=>String(m.url).endsWith("/"+sp.file)) : await (await lib()).hasModelInCache(o.value); }catch(e){}
+    o.textContent=o.textContent.replace(" · 받아둠","")+(has?" · 받아둠":"");
+  }
 }
 $("modelSel").value=modelId();
 $("setBtn").onclick=()=>{ $("listPanel").hidden=true; $("albumPanel").hidden=true; $("setPanel").hidden=!$("setPanel").hidden; if(!$("setPanel").hidden) paintCached(); };
@@ -316,10 +341,13 @@ $("closeSet").onclick=()=>{ $("setPanel").hidden=true; };
 $("modelSel").onchange=()=>{ store.set("cl.model",$("modelSel").value); setLoad(engine && engineModel!==modelId() ? "다음 메시지부터 바뀐 모델을 불러올게. 지금 불러오려면 '불러오기'를 눌러." : "고른 모델로 대화해. '불러오기'를 누르면 미리 받아둬.", null); };
 $("loadBtn").onclick=()=>{ ensureEngine().then(()=>paintCached()).catch(err=>{ if(err&&err.message==="nogpu") setLoad(NO_GPU,null); }); };
 $("delModel").onclick=async()=>{
-  const id=modelId();
-  try{ if(engine && engineModel===id){ await engine.unload(); engine=null; engineModel=null; }
-    const w=await lib(); await w.deleteModelAllInfoInCache(id); setLoad(MODEL_NAME[id]+" 파일을 지웠어. 다음에 쓰면 다시 받아.", null); paintCached(); }
-  catch(e){ setLoad("지우기가 안 됐어. 다시 눌러줘.", null); }
+  const id=modelId(), sp=spec(id);
+  try{
+    if(engine && engineModel===id){ await engine.unload(); engine=null; engineModel=null; }
+    if(sp.kind==="gguf"){ for(const m of await ggufCached()) if(String(m.url).endsWith("/"+sp.file)) await m.remove(); }
+    else await (await lib()).deleteModelAllInfoInCache(id);
+    setLoad(MODEL_NAME[id]+" 파일을 이 기기에서 지웠어. 다음에 쓰면 다시 받아.", null); paintCached();
+  }catch(e){ setLoad("지우기가 안 됐어. 다시 눌러줘.", null); }
 };
 
 /* ---------- avatar & theme ---------- */
@@ -620,8 +648,9 @@ async function askChar(extra){
     else messages=[{role:"system",content:sys}, ...msgsOut];
     const req={messages, temperature:0.8, top_p:0.9, max_tokens:400};
     if(/^Qwen/i.test(engineModel)) req.extra_body={enable_thinking:false};
-    const out=await eng.chat.completions.create(req);
-    const reply=String((out.choices&&out.choices[0]&&out.choices[0].message&&out.choices[0].message.content)||"").replace(/<think>[\s\S]*?<\/think>/g,"").trim();
+    if(spec(engineModel).kind==="gguf") req.chat_template_kwargs={enable_thinking:false};   /* EXAONE 4.0: answer without a thinking pass */
+    const out=await eng.chat(req);
+    const reply=String((out.choices&&out.choices[0]&&out.choices[0].message&&out.choices[0].message.content)||"").replace(/<(think|thought)>[\s\S]*?<\/\1>/g,"").trim();
     if(!reply) throw new Error("답장이 비어서 왔어. 한 번 더 보내줘.");
     /* one line = one bubble, delivered one at a time with typing dots in between */
     const parts = c.split ? reply.split(/\n+/).map(x=>x.trim()).filter(Boolean) : [reply], g=gen;
@@ -702,7 +731,7 @@ function maybeSpeakFirst(){
 if(!cur() && chars.length){ curId=chars[0].id; store.set("cl.cur",curId); }
 loadTurns(); paintHeader(); render();
 if(!chars.length) openEditor(null);
-if(!navigator.gpu) note(NO_GPU);
+if(!navigator.gpu && spec(modelId()).kind==="webllm") note(NO_GPU);
 setTimeout(maybeSpeakFirst, 800);
 }
 </script>

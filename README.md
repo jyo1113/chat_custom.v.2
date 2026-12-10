@@ -1,7 +1,7 @@
 # 캐릭터 메신저 (브라우저 모델 버전)
 
 chat_custom과 같은 캐릭터 메신저인데, API 키 없이 모델이 브라우저 안에서 직접 돌아가는 버전.
-모델은 [WebLLM](https://github.com/mlc-ai/web-llm)으로 WebGPU를 써서 돌린다. 서버도 키도 필요 없다.
+모델은 [WebLLM](https://github.com/mlc-ai/web-llm)과 [wllama](https://github.com/ngxson/wllama)(llama.cpp)로 돌린다. 서버도 키도 필요 없다.
 
 ## 켜는 방법
 1. 저장소 Settings → Pages → Branch를 `main` / `(root)`로 두고 Save.
@@ -14,8 +14,15 @@ chat_custom과 같은 캐릭터 메신저인데, API 키 없이 모델이 브라
 | 기본 | Qwen3.5 2B | 약 2.2GB |
 | 한국어 자연스럽게 | Gemma 4 E2B | 약 3.4GB |
 | 똑똑하게 | Qwen3.5 4B | 약 3.9GB |
+| 한국 모델 | LG EXAONE 4.0 1.2B (Q4_K_M) | 파일 약 0.8GB |
+| 한국 모델 | 네이버 HyperCLOVA X SEED Text Instruct 1.5B (Q4_K_M) | 파일 약 1.1GB |
+| 한국 모델 | 카카오 Kanana 1.5 2.1B Instruct (Q4_K_M) | 파일 약 1.5GB |
 
-- 처음 한 번만 받으면 브라우저에 저장돼서 다음부터는 빨리 열린다.
+- 한국 모델 세 개는 Hugging Face에 올라와 있는 GGUF 파일을 그대로 받아서 쓴다. EXAONE은 LG가 직접 올린 파일이고, HyperCLOVA X와 Kanana는 다른 사람이 원본을 변환해서 올린 파일이다.
+- 한국 모델은 WebGPU가 없어도 CPU로 돌아간다. 대신 많이 느리다.
+- 각 모델의 라이선스는 원본 모델 페이지를 따른다. 개인적으로 쓰는 건 괜찮지만, 상업적으로 쓰려면 라이선스를 확인할 것.
+
+- 모델 파일은 지금 쓰는 기기의 브라우저 저장공간에 저장된다(다운로드 폴더에 파일이 생기는 건 아니다). 처음 한 번만 받으면 다음부터는 빨리 열린다.
 - "받아둔 이 모델 지우기"로 저장된 모델 파일을 지울 수 있다.
 
 ## 필요한 것
