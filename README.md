@@ -29,7 +29,7 @@ chat_custom과 같은 캐릭터 메신저인데, API 키 없이 모델이 브라
 
 ## 내 모델 추가
 "모델 → 내 모델 추가"에서 두 가지를 넣을 수 있다.
-- **Hugging Face GGUF**: 저장소 이름과 .gguf 파일 이름. 직접 파인튜닝한 모델도 여기 넣는다 (`finetune/` 참고).
+- **Hugging Face GGUF**: 링크를 붙여넣는다. 파일 링크면 바로 추가되고, 저장소 링크면 안의 .gguf 파일 중에서 고른다. 직접 파인튜닝한 모델도 여기 넣는다 (`finetune/` 참고).
 - **내 컴퓨터의 Ollama**: 이 페이지를 연 컴퓨터에서 Ollama가 켜져 있으면, 받아둔 모델 목록을 불러와서 고를 수 있다. 처음 한 번은 Ollama 환경 변수 `OLLAMA_ORIGINS`에 `https://eunso0713.github.io`를 넣고 Ollama를 다시 켜야 한다. 브라우저에 따라 https 페이지에서 localhost 연결을 막을 수도 있다.
 
 ## 모델별 자동 설정

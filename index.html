@@ -159,8 +159,9 @@ form#composer{display:flex;gap:8px;align-items:flex-end;padding:10px 16px calc(1
     <span id="loadText">모델은 서버 없이 이 브라우저 안에서 돌아가. 처음 한 번만 받으면 이 기기에 저장돼서 다음부터는 빨라.</span>
     <details class="peek" id="addModel"><summary>내 모델 추가 (Hugging Face 파일, 내 컴퓨터의 Ollama)</summary>
       <div class="rowp" style="margin-top:8px"><b>Hugging Face GGUF</b></div>
-      <div class="rowp"><input id="hfRepo" placeholder="저장소 (예: 내아이디/kanana-rina-chat-GGUF)" autocomplete="off" spellcheck="false"></div>
-      <div class="rowp"><input id="hfFile" placeholder="파일 이름 (예: model.Q4_K_M.gguf)" autocomplete="off" spellcheck="false"><button class="ghost" id="hfAdd" type="button">추가</button></div>
+      <div class="rowp"><input id="hfLink" placeholder="Hugging Face 링크 붙여넣기" autocomplete="off" spellcheck="false" aria-label="Hugging Face 링크"><button class="ghost" id="hfAdd" type="button">추가</button></div>
+      <div class="rowp"><select id="hfFiles" aria-label="GGUF 파일" hidden></select><button class="ghost" id="hfPick" type="button" hidden>이 파일 추가</button></div>
+      <span>파일 링크(…/blob/main/파일.gguf)는 바로 추가돼. 저장소 링크를 넣으면 안에 있는 .gguf 파일을 골라.</span>
       <div class="rowp" style="margin-top:6px"><b>내 컴퓨터의 Ollama</b></div>
       <div class="rowp"><input id="olHost" value="http://localhost:11434" autocomplete="off" spellcheck="false" aria-label="Ollama 주소"><button class="ghost" id="olList" type="button">모델 목록 불러오기</button></div>
       <div class="rowp"><select id="olModel" aria-label="Ollama 모델" hidden></select><button class="ghost" id="olAdd" type="button" hidden>추가</button></div>
@@ -425,11 +426,31 @@ function saveCustom(id, add){
   store.set("cl.custom",list);
   if(add){ addCustomOption(id); if(!MODEL_LIST.includes(id)) MODEL_LIST.push(id); MODEL_NAME[id]=customLabel(id); $("modelSel").value=id; $("modelSel").onchange(); }
 }
-$("hfAdd").onclick=()=>{
-  const repo=$("hfRepo").value.trim().replace(/^https?:\/\/huggingface\.co\//,"").replace(/\/+$/,""), file=$("hfFile").value.trim();
-  if(!/^[\w.-]+\/[\w.-]+$/.test(repo) || !/\.gguf$/i.test(file)) return setLoad("저장소는 '아이디/이름', 파일은 '.gguf'로 끝나는 이름으로 넣어줘.", null);
-  saveCustom("gguf:"+repo+"|"+file, true); setLoad("추가했어. 메시지를 보내거나 '불러오기'를 누르면 받기 시작해.", null);
+/* a Hugging Face link: a .gguf file link is added as is; a repo link lists the repo's .gguf files to pick from */
+function parseHF(link){
+  const t=link.trim().replace(/^https?:\/\/(www\.)?(huggingface\.co|hf\.co)\//,"").replace(/[?#].*$/,"").replace(/\/+$/,"");
+  const m=t.match(/^([\w.-]+\/[\w.-]+)(?:\/(?:blob|resolve|tree)\/[^/]+(?:\/(.+))?)?$/);
+  if(!m) return null;
+  return {repo:m[1], file: m[2] && /\.gguf$/i.test(m[2]) ? decodeURIComponent(m[2]) : ""};
+}
+$("hfAdd").onclick=async()=>{
+  const h=parseHF($("hfLink").value);
+  if(!h) return setLoad("Hugging Face 링크를 그대로 붙여넣어줘. 예: https://huggingface.co/아이디/모델이름", null);
+  if(h.file){ saveCustom("gguf:"+h.repo+"|"+h.file, true); return setLoad("추가했어. 메시지를 보내거나 '불러오기'를 누르면 받기 시작해.", null); }
+  setLoad("저장소 안의 GGUF 파일을 찾는 중…", null);
+  try{
+    const r=await fetch("https://huggingface.co/api/models/"+h.repo+"/tree/main?recursive=true");
+    if(!r.ok) throw 0;
+    const files=(await r.json()).filter(f=>f.type==="file" && /\.gguf$/i.test(f.path) && !/mmproj/i.test(f.path));
+    if(!files.length) return setLoad("이 저장소에는 .gguf 파일이 없어. GGUF로 변환된 저장소 링크를 넣어줘.", null);
+    $("hfFiles").textContent="";
+    files.forEach(f=>{ const o=document.createElement("option"); o.value=f.path; o.textContent=f.path+(f.size?" ("+(f.size/1e9).toFixed(2)+"GB)":""); $("hfFiles").append(o); });
+    const best=files.find(f=>/q4_k_m/i.test(f.path)); if(best) $("hfFiles").value=best.path;
+    $("hfFiles").dataset.repo=h.repo; $("hfFiles").hidden=$("hfPick").hidden=false;
+    setLoad("파일 "+files.length+"개를 찾았어. 하나 골라서 추가해. 보통 Q4_K_M이 크기랑 품질이 적당해.", null);
+  }catch(e){ setLoad("저장소를 못 읽었어. 링크가 맞는지, 공개 저장소인지 확인해줘.", null); }
 };
+$("hfPick").onclick=()=>{ const repo=$("hfFiles").dataset.repo, file=$("hfFiles").value; if(repo&&file){ saveCustom("gguf:"+repo+"|"+file, true); $("hfFiles").hidden=$("hfPick").hidden=true; setLoad("추가했어. 메시지를 보내거나 '불러오기'를 누르면 받기 시작해.", null); } };
 $("olList").onclick=async()=>{
   const base=$("olHost").value.trim().replace(/\/+$/,"");
   try{ const r=await fetch(base+"/api/tags"); const d=await r.json(); const ms=(d.models||[]).map(m=>m.name).filter(Boolean);
