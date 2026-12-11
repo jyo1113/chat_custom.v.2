@@ -16,7 +16,8 @@ import make_data as md
 HERE = Path(__file__).resolve().parent
 CHARACTERS = {"rina": "characters/rina.json", "killua": "characters/killua.json", "chiaki": "characters/chiaki.json",
               "taeo": "characters/taeo.json", "mikyung": "characters/mikyung.json",
-              "jo": "characters/jo.json"}
+              "jo": "characters/jo.json",
+              "maki": "characters/maki.json", "nico": "characters/nico.json"}
 
 # characters whose name the person will likely change: each sample gets a different name,
 # so the model learns the personality, not one fixed name. Given names keep the same 받침 pattern
