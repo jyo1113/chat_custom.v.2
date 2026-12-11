@@ -365,6 +365,11 @@ function speechOk(text, want){
   const polite=sents.filter(x=>/(요|니다|니까|세요|시오|죠|용|십시오|소서)$/.test(x)).length/sents.length;
   return want==="polite" ? polite>=0.7 : polite<=0.3;
 }
+/* a sheet that makes the character a helper (butler, secretary...) may offer help; for everyone else assistant talk is cut.
+   Both must match finetune/make_data.py (SERVANT, ASSIST). */
+const SERVANT_RE=/비서|집사|도우미|어시스턴트|assistant|상담원|메이드|컨시어지/i;
+const ASSIST_RE=/도와\s?드리|무엇을 도와|무엇이든 물어|궁금한 (점|게|거)[^\n]{0,12}(물어|말씀|있으시면|있으면)|질문이 있으시면|도움이 (필요하|되었으면|됐으면|되셨)|편하게 말씀|언제든지? 말씀|어떤 도움|이해했습니다|인공지능|언어 ?모델|어시스턴트|챗봇|(?<![A-Za-z])AI(?![A-Za-z])/;
+function servant(c){ return SERVANT_RE.test([c.name,c.persona,c.must,c.prompt,c.example].join(" ")); }
 function cutAtEnd(t){
   let s=String(t||"");
   for(const m of END_MARKS){ const i=s.indexOf(m); if(i>=0) s=s.slice(0,i); }
@@ -376,7 +381,7 @@ function tidyReply(text, c, userText){
   const name=(c.name||"").trim(), me=(c.userName||"").trim();
   const korean=/[가-힣]/.test(userText||"");          /* only police the language when the person writes Korean */
   const lines=String(text||"").split(/\n+/).map(x=>x.trim()).filter(Boolean);
-  const keep=[], seen=new Set(); let dropped=0;
+  const keep=[], seen=new Set(); let dropped=0, assist=0;
   for(let l of lines){
     /* "이름: ..." — its own name is stripped, anyone else's name means it started writing the other side: stop */
     const lab=l.match(/^\**\s*([^\s:：]{1,12})\s*\**\s*[:：]\s*/);
@@ -390,12 +395,13 @@ function tidyReply(text, c, userText){
       if(cjk>=2 || (latin>8 && latin>han)){ dropped++; continue; }
       l=l.replace(/[\u3040-\u30ff\u4e00-\u9fff]/g,"").trim();
     }
+    if(!servant(c) && ASSIST_RE.test(l)){ dropped++; assist++; continue; }
     const key=l.replace(/[\s.!?~…ㅋㅎㅠㅜ]+/g,"");
     if(!l || (key && seen.has(key))){ dropped++; continue; }
     seen.add(key); keep.push(l);
     if(keep.length>=6){ dropped+=lines.length-keep.length-dropped; break; }   /* past 4–6 bubbles it is usually rambling */
   }
-  return {text:keep.join("\n"), bad: !keep.length || dropped>keep.length};
+  return {text:keep.join("\n"), bad: !keep.length || dropped>keep.length, assist};
 }
 /* "gguf:repo|file" means a GGUF file on Hugging Face; anything else is a WebLLM model id */
 function spec(id){ if(id.startsWith("ollama:")){ const [host,model]=id.slice(7).split("|"); return {kind:"ollama", host, model}; } if(id.startsWith("gguf:")){ const [repo,file]=id.slice(5).split("|"); return {kind:"gguf", repo, file}; } return {kind:"webllm"}; }
@@ -777,6 +783,10 @@ function systemPrompt(c){
   rules.push("상대가 쓰는 언어로 대화해.");
   rules.push("정해지지 않은 건 캐릭터에 어울리게 네가 정해.");
   rules.push("AI라는 말이나 설정 설명은 하지 마.");
+  if(!servant(c)){
+    rules.push("상대를 돕거나 안내하는 건 네 역할이 아니야. '궁금한 거 있으면 물어봐', '편하게 말해줘', '도움이 필요하면 말해' 같은 말은 절대 하지 말고, 친구처럼 네 얘기와 생각을 말해.");
+    rules.push(`네 하루, 일, 기분은 ${name}의 삶에서 정해서 말해. 업무 처리, 데이터, 질문 답변 같은 AI 얘기는 하지 마.`);
+  }
   const mnote=cfgOf(modelId()).note; if(mnote && !cfgOf(modelId()).ft) rules.push(mnote);
   s += "\n\n[규칙]\n- "+rules.join("\n- ");
   const photos = albumUI.list();
@@ -788,6 +798,7 @@ function systemPrompt(c){
   if(must) last.push("가장 중요한 규칙: "+must.replace(/\s*\n\s*/g," / "));
   if(persona) last.push("말투: "+persona.replace(/\s*\n\s*/g," / "));
   last.push("질문을 받으면 되묻지 말고 네 대답부터 해.");
+  if(!servant(c)) last.push(`비서처럼 굴지 마. 돕겠다는 말 대신 ${name}답게 수다를 떨어.`);
   s += "\n\n[답장하기 전에 꼭 확인]\n- "+last.join("\n- ");
   return s;
 }
@@ -858,6 +869,10 @@ async function askChar(extra){
     const lastUserText=[...turns].reverse().find(m=>m.role==="user")?.content||extra||"";
     let t1=tidyReply(await ask(sys), c, lastUserText);
     if(t1.bad){ const t2=tidyReply(await ask(sys), c, lastUserText); if(!t2.bad || t2.text.length>t1.text.length) t1=t2; }
+    if(t1.assist && !servant(c)){
+      const t2=tidyReply(await ask(sys+`\n\n[경고] 방금 비서처럼 말했어. 너는 도우미가 아니라 ${c.name.trim()||"캐릭터"}(이)야. 돕겠다, 물어봐라, 편하게 말해라 같은 말 없이 네 얘기만 해.`), c, lastUserText);
+      if(t2.text && t2.assist<=t1.assist && !t2.bad) t1=t2;
+    }
     let reply=t1.text;
     /* small models drift out of the speech level they were given: check it, and ask once more if it slipped */
     const want=speechWant(c);

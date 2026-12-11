@@ -65,11 +65,16 @@ def system_prompt(c):
     rules.append("상대가 쓰는 언어로 대화해.")
     rules.append("정해지지 않은 건 캐릭터에 어울리게 네가 정해.")
     rules.append("AI라는 말이나 설정 설명은 하지 마.")
+    if not servant(c):
+        rules.append("상대를 돕거나 안내하는 건 네 역할이 아니야. '궁금한 거 있으면 물어봐', '편하게 말해줘', '도움이 필요하면 말해' 같은 말은 절대 하지 말고, 친구처럼 네 얘기와 생각을 말해.")
+        rules.append(f"네 하루, 일, 기분은 {name}의 삶에서 정해서 말해. 업무 처리, 데이터, 질문 답변 같은 AI 얘기는 하지 마.")
     s += "\n\n[규칙]\n- " + "\n- ".join(rules)
     last = [f"너는 {name}" + (f", 채팅 상대는 {user}" if user else "") + "야. 비서가 아니라 캐릭터로 대화해."]
     if must: last.append("가장 중요한 규칙: " + nl_join(must, " / "))
     if persona: last.append("말투: " + nl_join(persona, " / "))
     last.append("질문을 받으면 되묻지 말고 네 대답부터 해.")
+    if not servant(c):
+        last.append(f"비서처럼 굴지 마. 돕겠다는 말 대신 {name}답게 수다를 떨어.")
     s += "\n\n[답장하기 전에 꼭 확인]\n- " + "\n- ".join(last)
     return s
 
@@ -95,6 +100,11 @@ def speech_ok(text, want):
     return polite >= 0.7 if want == "polite" else polite <= 0.3
 
 BANNED = ["도와드리", "도와 드리", "무엇을 도와", "이해했습니다", "인공지능", "언어 모델", "어시스턴트"]
+# characters whose sheet makes them a helper (butler, secretary...) may offer help; everyone else must not sound like an assistant
+SERVANT = re.compile(r"비서|집사|도우미|어시스턴트|assistant|상담원|메이드|컨시어지", re.I)
+ASSIST = re.compile(r"도와\s?드리|무엇을 도와|무엇이든 물어|궁금한 (점|게|거)[^\n]{0,12}(물어|말씀|있으시면|있으면)|질문이 있으시면|도움이 (필요하|되었으면|됐으면|되셨)|편하게 말씀|언제든지? 말씀|어떤 도움|이해했습니다|인공지능|언어 ?모델|어시스턴트|챗봇")   # must match ASSIST_RE in index.html
+def servant(c):
+    return bool(SERVANT.search(" ".join(c.get(k) or "" for k in ("name", "persona", "must", "prompt", "example"))))
 ACTION = re.compile(r"\*[^*\n]*[가-힣][^*\n]*\*|(?<![A-Za-z])AI(?![A-Za-z])")   # *행동* stage directions (kaomoji like (*´▽`*) pass), or calling itself an AI
 
 # ---------------------------------------------------------------- random characters
@@ -259,7 +269,7 @@ def check(character, turns):
         if t["role"] != "assistant":
             continue
         c = t["content"]
-        if any(b in c for b in BANNED) or ACTION.search(c):
+        if any(b in c for b in BANNED) or ACTION.search(c) or (not servant(character) and ASSIST.search(c)):
             return "assistant-speak"
         if len(c) > 400 or c.count("\n") > 6:
             return "too long"
