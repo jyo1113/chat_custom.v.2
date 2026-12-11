@@ -332,8 +332,13 @@ const MODEL_CFG = {
 /* models the person added: Qwen-based GGUF files (abliterated or fine-tuned) get the Qwen habits handled too */
 const QWEN_GGUF_CFG = {temperature:0.6, top_p:0.8, repeat_penalty:1.1,
   note:"한자, 중국어, 영어를 섞지 말고 한국어로만 써.", tip:"Qwen 계열로 보여서 반복을 줄이고 랜덤함을 조금 낮췄어. 중국어가 섞이는 버릇도 막아뒀어."};
+/* our own fine-tuned models (finetune/ → Hugging Face "...-chat-GGUF"): they learned the character sheet as is,
+   so they get it exactly as in training, a bit less randomness, and shorter replies */
+const FT_CFG = {temperature:0.5, top_p:0.85, repeat_penalty:1.12, maxTokens:220, ft:true,
+  tip:"말투 학습한 모델이라 학습 때와 똑같은 형식으로 설정을 넘기고, 엉뚱하게 새는 걸 막으려고 랜덤함과 답 길이를 줄였어."};
 function cfgOf(id){
   if(MODEL_CFG[id]) return MODEL_CFG[id];
+  if(spec(id).kind==="gguf" && /-chat-GGUF$/i.test(spec(id).repo||"")) return FT_CFG;
   if(spec(id).kind==="gguf" && /qwen/i.test(id)) return QWEN_GGUF_CFG;
   return {temperature:0.6, top_p:0.9, repeat_penalty:1.1};
 }
@@ -364,6 +369,33 @@ function cutAtEnd(t){
   let s=String(t||"");
   for(const m of END_MARKS){ const i=s.indexOf(m); if(i>=0) s=s.slice(0,i); }
   return s.replace(/<\|[a-z_]+\|>|\[\|[a-z_]+\|\]/gi,"").trim();   /* any other special token that slipped through */
+}
+/* small models drift: they start writing the other side's lines, slip into English or Chinese, or repeat themselves.
+   Keep the reply up to that point. Returns the cleaned text and how much had to be thrown away. */
+function tidyReply(text, c, userText){
+  const name=(c.name||"").trim(), me=(c.userName||"").trim();
+  const korean=/[가-힣]/.test(userText||"");          /* only police the language when the person writes Korean */
+  const lines=String(text||"").split(/\n+/).map(x=>x.trim()).filter(Boolean);
+  const keep=[], seen=new Set(); let dropped=0;
+  for(let l of lines){
+    /* "이름: ..." — its own name is stripped, anyone else's name means it started writing the other side: stop */
+    const lab=l.match(/^\**\s*([^\s:：]{1,12})\s*\**\s*[:：]\s*/);
+    if(lab){
+      if(name && lab[1]===name) l=l.slice(lab[0].length).trim();
+      else if(/^(나|너|상대|user|assistant|system|model|human|ai)$/i.test(lab[1]) || (me && lab[1]===me)){ dropped+=lines.length-keep.length-dropped; break; }
+    }
+    if(/<\|?[a-z_]+\|?>/i.test(l)){ dropped+=lines.length-keep.length-dropped; break; }   /* a template mark leaked: what follows is a new turn */
+    if(korean){
+      const han=(l.match(/[가-힣]/g)||[]).length, latin=(l.match(/[a-z]/gi)||[]).length, cjk=(l.match(/[\u3040-\u30ff\u4e00-\u9fff]/g)||[]).length;
+      if(cjk>=2 || (latin>8 && latin>han)){ dropped++; continue; }
+      l=l.replace(/[\u3040-\u30ff\u4e00-\u9fff]/g,"").trim();
+    }
+    const key=l.replace(/[\s.!?~…ㅋㅎㅠㅜ]+/g,"");
+    if(!l || (key && seen.has(key))){ dropped++; continue; }
+    seen.add(key); keep.push(l);
+    if(keep.length>=6){ dropped+=lines.length-keep.length-dropped; break; }   /* past 4–6 bubbles it is usually rambling */
+  }
+  return {text:keep.join("\n"), bad: !keep.length || dropped>keep.length};
 }
 /* "gguf:repo|file" means a GGUF file on Hugging Face; anything else is a WebLLM model id */
 function spec(id){ if(id.startsWith("ollama:")){ const [host,model]=id.slice(7).split("|"); return {kind:"ollama", host, model}; } if(id.startsWith("gguf:")){ const [repo,file]=id.slice(5).split("|"); return {kind:"gguf", repo, file}; } return {kind:"webllm"}; }
@@ -745,7 +777,7 @@ function systemPrompt(c){
   rules.push("상대가 쓰는 언어로 대화해.");
   rules.push("정해지지 않은 건 캐릭터에 어울리게 네가 정해.");
   rules.push("AI라는 말이나 설정 설명은 하지 마.");
-  const mnote=cfgOf(modelId()).note; if(mnote) rules.push(mnote);
+  const mnote=cfgOf(modelId()).note; if(mnote && !cfgOf(modelId()).ft) rules.push(mnote);
   s += "\n\n[규칙]\n- "+rules.join("\n- ");
   const photos = albumUI.list();
   if(photos.length){
@@ -804,12 +836,12 @@ async function askChar(extra){
     /* build the request for a given character sheet (Gemma has no system role) */
     const build=(sheet)=>{
       const mo=msgs.map(m=>({...m}));
-      if((c.example||"").trim()) mo.unshift({role:"user",content:"안녕"},{role:"assistant",content:c.example.trim()});   /* small models copy examples best */
+      if(!cfgOf(engineModel).ft && (c.example||"").trim()) mo.unshift({role:"user",content:"안녕"},{role:"assistant",content:c.example.trim()});   /* small models copy examples best */
       let messages;
       const k=cfgOf(engineModel);
       if(k.mergeSystem){ mo[0].content=sheet+"\n\n---\n\n"+mo[0].content; messages=mo; }
       else messages=[{role:"system",content:sheet}, ...mo];
-      const req={messages, temperature:k.temperature, top_p:k.top_p, max_tokens:400};
+      const req={messages, temperature:k.temperature, top_p:k.top_p, max_tokens:k.maxTokens||400};
       if(spec(engineModel).kind==="gguf"){ if(k.repeat_penalty) req.repeat_penalty=k.repeat_penalty; if(k.presence_penalty) req.presence_penalty=k.presence_penalty; }
       else { if(k.presence_penalty) req.presence_penalty=k.presence_penalty; if(k.repetition_penalty) req.repetition_penalty=k.repetition_penalty; }
       if(/^Qwen/i.test(engineModel)) req.extra_body={enable_thinking:false};
@@ -823,14 +855,18 @@ async function askChar(extra){
       const out=await eng.chat(build(sheet));
       return cutAtEnd(String((out.choices&&out.choices[0]&&out.choices[0].message&&out.choices[0].message.content)||"").replace(/<(think|thought)>[\s\S]*?(<\/\1>|$)/g,"").replace(/^[\s\S]*?<\/(think|thought)>/,""));   /* also a thinking pass cut off before it closed, or one whose opening mark came from the template */
     };
-    let reply=await ask(sys);
+    const lastUserText=[...turns].reverse().find(m=>m.role==="user")?.content||extra||"";
+    let t1=tidyReply(await ask(sys), c, lastUserText);
+    if(t1.bad){ const t2=tidyReply(await ask(sys), c, lastUserText); if(!t2.bad || t2.text.length>t1.text.length) t1=t2; }
+    let reply=t1.text;
     /* small models drift out of the speech level they were given: check it, and ask once more if it slipped */
     const want=speechWant(c);
     if(reply && want && !speechOk(reply,want)){
       const again=await ask(sys+(want==="polite"
         ? "\n\n[경고] 반드시 모든 문장을 존댓말(~요, ~습니다)로 끝내. 반말은 한 문장도 쓰지 마."
         : "\n\n[경고] 반드시 모든 문장을 반말로 써. 존댓말(~요, ~습니다)은 한 문장도 쓰지 마."));
-      if(again && (speechOk(again,want) || !speechOk(reply,want))) reply=again;
+      const ta=tidyReply(again, c, lastUserText).text;
+      if(ta && (speechOk(ta,want) || !speechOk(reply,want))) reply=ta;
     }
     if(!reply) throw new Error("답장이 비어서 왔어. 한 번 더 보내줘.");
     /* one line = one bubble, delivered one at a time with typing dots in between */
