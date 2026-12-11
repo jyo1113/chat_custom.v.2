@@ -145,19 +145,20 @@ form#composer{display:flex;gap:8px;align-items:flex-end;padding:10px 16px calc(1
   <div class="panel" id="setPanel" hidden>
     <b>대화 모델</b>
     <div class="rowp"><select id="modelSel" aria-label="대화 모델">
-      <option value="Qwen3.5-2B-q4f16_1-MLC">기본 · Qwen3.5 2B (메모리 약 2.2GB)</option>
-      <option value="gemma-4-E2B-it-q4f16_1-MLC">한국어 자연스럽게 · Gemma 4 E2B (약 3.4GB)</option>
-      <option value="Qwen3.5-4B-q4f16_1-MLC">똑똑하게 · Qwen3.5 4B (약 3.9GB)</option>
-      <option value="gguf:mradermacher/kanana-1.5-8b-instruct-2505-GGUF|kanana-1.5-8b-instruct-2505.Q4_K_M.gguf">큰 모델 · 카카오 Kanana 1.5 8B (약 4.9GB, 그래픽 메모리 6GB 이상)</option>
-      <option value="Qwen3.5-9B-q4f16_1-MLC">큰 모델 · Qwen3.5 9B (약 6.4GB, 그래픽 메모리 8GB 이상)</option>
-      <option value="Hermes-3-Llama-3.2-3B-q4f16_1-MLC">영어 전용 · Hermes 3 (Llama 3.2) 3B (약 2.3GB, 한국어 약함)</option>
-      <option value="Hermes-3-Llama-3.1-8B-q4f16_1-MLC">영어 전용 · Hermes 3 (Llama 3.1) 8B (약 5GB, 한국어 약함)</option>
-      <option value="gguf:LGAI-EXAONE/EXAONE-4.0-1.2B-GGUF|EXAONE-4.0-1.2B-Q4_K_M.gguf">한국 모델 · LG EXAONE 4.0 1.2B (약 0.8GB)</option>
-      <option value="gguf:cherryDavid/HyperCLOVAX-SEED-Text-Instruct-1.5B-Q4_K_M-GGUF|hyperclovax-seed-text-instruct-1.5b-q4_k_m.gguf">한국 모델 · 네이버 HyperCLOVA X SEED 1.5B (약 1.1GB)</option>
-      <option value="gguf:TaeyoungLeeJack/kanana-1.5-2.1b-instruct-2505-Q4_K_M-GGUF|kanana-1.5-2.1b-instruct-2505-q4_k_m.gguf">한국 모델 · 카카오 Kanana 1.5 2.1B (약 1.5GB)</option>
-      <option value="gguf:eunso/qwen3.5-2b-abl-chat-GGUF|Huihui-Qwen3.5-2B-abliterated.Q4_K_M.gguf">직접 학습 1차 (첫 학습) · Qwen 3.5 2B · 아무 캐릭터 기본 말투용 (약 1.3GB)</option>
-      <option value="gguf:eunso/qwen4b-v3-chat-GGUF|Huihui-Qwen3.5-4B-abliterated.Q4_K_M.gguf">v2.1 chat</option>
+      <option value="Qwen3.5-2B-q4f16_1-MLC" data-model="Qwen3.5 2B">기본 · 가볍고 무난 (약 2.2GB)</option>
+      <option value="gemma-4-E2B-it-q4f16_1-MLC" data-model="Gemma 4 E2B (Google)">한국어 자연스럽게 (약 3.4GB)</option>
+      <option value="Qwen3.5-4B-q4f16_1-MLC" data-model="Qwen3.5 4B">똑똑하게 (약 3.9GB)</option>
+      <option value="gguf:mradermacher/kanana-1.5-8b-instruct-2505-GGUF|kanana-1.5-8b-instruct-2505.Q4_K_M.gguf" data-model="카카오 Kanana 1.5 8B">큰 모델 · 한국어 잘함 (약 4.9GB, 그래픽 메모리 6GB 이상)</option>
+      <option value="Qwen3.5-9B-q4f16_1-MLC" data-model="Qwen3.5 9B">큰 모델 · 제일 똑똑함 (약 6.4GB, 그래픽 메모리 8GB 이상)</option>
+      <option value="Hermes-3-Llama-3.2-3B-q4f16_1-MLC" data-model="Hermes 3 (Llama 3.2) 3B">영어 전용 · 가벼움 (약 2.3GB, 한국어 약함)</option>
+      <option value="Hermes-3-Llama-3.1-8B-q4f16_1-MLC" data-model="Hermes 3 (Llama 3.1) 8B">영어 전용 · 큰 모델 (약 5GB, 한국어 약함)</option>
+      <option value="gguf:LGAI-EXAONE/EXAONE-4.0-1.2B-GGUF|EXAONE-4.0-1.2B-Q4_K_M.gguf" data-model="LG EXAONE 4.0 1.2B">제일 가벼움 · 한국 모델 (약 0.8GB)</option>
+      <option value="gguf:cherryDavid/HyperCLOVAX-SEED-Text-Instruct-1.5B-Q4_K_M-GGUF|hyperclovax-seed-text-instruct-1.5b-q4_k_m.gguf" data-model="네이버 HyperCLOVA X SEED 1.5B">가벼움 · 한국 모델 (약 1.1GB)</option>
+      <option value="gguf:TaeyoungLeeJack/kanana-1.5-2.1b-instruct-2505-Q4_K_M-GGUF|kanana-1.5-2.1b-instruct-2505-q4_k_m.gguf" data-model="카카오 Kanana 1.5 2.1B">가볍고 한국어 자연스럽게 (약 1.5GB)</option>
+      <option value="gguf:eunso/qwen3.5-2b-abl-chat-GGUF|Huihui-Qwen3.5-2B-abliterated.Q4_K_M.gguf" data-model="직접 학습 · Huihui Qwen3.5 2B abliterated">캐릭터 말투 학습 1차 · 가벼움 (약 1.3GB)</option>
+      <option value="gguf:eunso/qwen4b-v3-chat-GGUF|Huihui-Qwen3.5-4B-abliterated.Q4_K_M.gguf" data-model="직접 학습 3차 · Huihui Qwen3.5 4B abliterated">v2.1 chat · 캐릭터 8명 말투 학습 (약 2.7GB)</option>
     </select><button class="solid" id="loadBtn" type="button">불러오기</button></div>
+    <small id="modelName" style="display:block;margin-top:2px;font-size:11px;opacity:.6"></small>
     <span id="modelInfo"></span>
     <div class="bar" id="loadBar" hidden><i id="loadFill"></i></div>
     <span id="loadText">모델은 서버 없이 이 브라우저 안에서 돌아가. 처음 한 번만 받으면 이 기기에 저장돼서 다음부터는 빨라.</span>
@@ -345,6 +346,8 @@ function cfgOf(id){
 }
 function paintModelInfo(){
   const id=$("modelSel").value, k=cfgOf(id), bits=["랜덤함 "+k.temperature];
+  const opt=$("modelSel").selectedOptions[0];
+  $("modelName").textContent="원래 모델: "+((opt&&opt.dataset.model)||id.replace(/^gguf:/,"").replace(/\|.*$/,""));
   if(k.top_p!=null) bits.push("top_p "+k.top_p);
   if(k.presence_penalty) bits.push("반복 줄이기 "+k.presence_penalty);
   if(k.repeat_penalty||k.repetition_penalty) bits.push("반복 벌점 "+(k.repeat_penalty||k.repetition_penalty));
