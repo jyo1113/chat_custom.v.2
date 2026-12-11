@@ -343,8 +343,8 @@ function paintModelInfo(){
   if(k.repeat_penalty||k.repetition_penalty) bits.push("반복 벌점 "+(k.repeat_penalty||k.repetition_penalty));
   $("modelInfo").textContent=(k.tip?k.tip+" ":"")+"자동 설정: "+bits.join(", ")+".";
 }
-/* end-of-turn marks of the chat templates (Llama 3 / Kanana, ChatML / HyperCLOVA X, EXAONE, Gemma) */
-const END_MARKS=["<|eot_id|>","<|end_of_text|>","<|im_end|>","<|endofturn|>","<|stop|>","[|endofturn|]","<end_of_turn>","</s>"];
+/* end-of-turn marks of the chat templates (Llama 3 / Kanana, ChatML / HyperCLOVA X, EXAONE, Gemma, Gemma 4) */
+const END_MARKS=["<|eot_id|>","<|end_of_text|>","<|im_end|>","<|endofturn|>","<|stop|>","[|endofturn|]","<end_of_turn>","<turn|>","<|turn>","</s>"];
 /* speech level the person asked for: "polite" (존댓말), "casual" (반말) or null */
 function speechWant(c){
   const t=[c.must,c.persona,c.example].join(" ");
