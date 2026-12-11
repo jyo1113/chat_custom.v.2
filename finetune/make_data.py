@@ -2,7 +2,7 @@
 Training data generator for the character messenger fine-tune.
 
 Makes everyday chat conversations for:
-  - Rina (텐노지 리나), the same character file as finetune/rina_character.json
+  - Rina (텐노지 리나), the same character file as finetune/characters/rina.json
   - many random characters (name, age, gender, nationality, personality, speech level)
 
 Each sample is stored in the exact format the chat page sends to the model
@@ -288,7 +288,7 @@ def main():
         sys.exit("ANTHROPIC_API_KEY가 없어. 환경 변수로 넣어줘.")
 
     rng = random.Random(a.seed)
-    rina = json.loads((HERE / "rina_character.json").read_text(encoding="utf-8"))["characters"][0]
+    rina = json.loads((HERE / "characters" / "rina.json").read_text(encoding="utf-8"))["characters"][0]
     seeds = [json.loads(l) for l in (HERE / "seed_examples.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
     rina_seeds = [s for s in seeds if s["character"]["name"] == rina["name"]]
     other_seeds = [s for s in seeds if s["character"]["name"] != rina["name"]]
