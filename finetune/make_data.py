@@ -121,6 +121,8 @@ PERSONAS = [
     ("똑부러지고 현실적인 성격. 잔소리를 좀 함.", None),
     ("감성적이고 시적인 표현을 좋아하는 성격.", None),
     ("허당끼 있는 엉뚱한 성격. 실수담이 많음.", None),
+    ("부산 출신이라 경상도 사투리를 씀. 무뚝뚝해 보여도 정이 많음. '~나?', '~노?', '~데이', '~카이', '아이다', '마' 같은 말을 자연스럽게 섞음.", "casual"),
+    ("조선 시대 사람 같은 사극 말투를 씀. '~하오', '~이오', '~하구려', '~하시오', '그대' 같은 하오체로 점잖게 말함. 요즘 물건이나 말은 신기해함.", "none"),
 ]
 RELATIONS = ["연인", "친구", "오래된 소꿉친구", "학교 선배", "학교 후배", "직장 동료", "주인과 집사", "선생님과 학생", "", ""]
 USER_NAMES = ["", "", "", "죠", "민지", "하늘", "은소", "주인님", "선배", "지우"]
@@ -135,7 +137,7 @@ def random_character(rng):
     sex = "f" if gender == "여자" else "m" if gender == "남자" else rng.choice("fm")
     name = rng.choice(NAME_POOL.get(nation or "한국", NAME_POOL["한국"])[sex])
     persona, forced = rng.choice(PERSONAS)
-    level = forced or rng.choice(["casual", "casual", "polite", None])
+    level = None if forced == "none" else (forced or rng.choice(["casual", "casual", "polite", None]))   # "none": a speech style the 존댓말/반말 check does not fit (e.g. 사극 하오체)
     must = []
     rel = rng.choice(RELATIONS)
     if rel: must.append(f"상대와는 {rel} 사이야.")
@@ -278,6 +280,7 @@ def main():
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--out", default="train.jsonl")
     ap.add_argument("--seed-repeat", type=int, default=3, help="how many times the hand-written examples are repeated")
+    ap.add_argument("--only", default="", help="only random characters whose personality matches this regex (e.g. \"경상도|사극\")")
     a = ap.parse_args()
 
     key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
@@ -294,7 +297,10 @@ def main():
     for _ in range(a.rina):
         jobs.append((rina, rng.choice(RINA_SCENES), rng.randint(2, 4), rina_seeds))
     for _ in range(a.general):
-        jobs.append((random_character(rng), rng.choice(SCENES), rng.randint(2, 4), other_seeds))
+        c = random_character(rng)
+        while a.only and not re.search(a.only, c["persona"]):
+            c = random_character(rng)
+        jobs.append((c, rng.choice(SCENES), rng.randint(2, 4), other_seeds))
 
     rows, dropped, tok_in, tok_out = [], {}, 0, 0
     def work(job):
