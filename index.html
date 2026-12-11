@@ -192,7 +192,7 @@ form#composer{display:flex;gap:8px;align-items:flex-end;padding:10px 16px calc(1
           <button class="ghost" id="ePfpReset" type="button">사진 빼기</button>
           <input type="file" id="ePfpFile" accept="image/*" hidden></div></div>
       <div class="sec">캐릭터 설정 · 전부 비워도 돼. 비운 칸은 캐릭터가 어울리게 알아서 정해.</div>
-      <div class="field"><label for="eName">이름 <span class="hint">비우면 국적·성별에 맞는 이름이 랜덤으로 들어가</span> <button class="ghost" id="eReroll" type="button" style="padding:2px 9px;font-size:12px">다른 이름 뽑기</button></label><input type="text" id="eName" maxlength="40" placeholder="예: 미야시타 아이"></div>
+      <div class="field"><label for="eName">이름 <span class="hint">비우면 국적·성별에 맞는 이름이 랜덤으로 들어가</span> <button class="ghost" id="eReroll" type="button" style="padding:2px 9px;font-size:12px">다른 이름 뽑기</button></label><input type="text" id="eName" maxlength="40" placeholder="예: 서아"></div>
       <div class="field"><label for="eAge">나이 <span class="hint">숫자도, 소년·청년·중년 같은 말도 돼</span></label><input type="text" id="eAge" maxlength="30" list="ageList" placeholder="예: 20살, 청년"></div>
       <div class="field"><label for="eGender">성별</label><input type="text" id="eGender" maxlength="30" list="genderList" placeholder="예: 여자"></div>
       <div class="field"><label for="eNation">국적</label><input type="text" id="eNation" maxlength="30" list="nationList" placeholder="예: 한국, 일본"></div>
@@ -200,19 +200,19 @@ form#composer{display:flex;gap:8px;align-items:flex-end;padding:10px 16px calc(1
       <datalist id="ageList"><option value="소년"><option value="소녀"><option value="10대"><option value="20살"><option value="청년"><option value="중년"><option value="노년"></datalist>
       <datalist id="genderList"><option value="여자"><option value="남자"></datalist>
       <div class="field"><label for="ePersona">성격이나 말투</label>
-        <textarea id="ePersona" maxlength="6000" placeholder="예:&#10;밝고 친화력 좋은 갸루. 다정한 반말.&#10;말장난을 좋아해서 자주 함."></textarea></div>
+        <textarea id="ePersona" maxlength="6000" placeholder="예:&#10;차분하고 다정한 성격. 편한 반말.&#10;가끔 엉뚱한 농담을 함."></textarea></div>
       <div class="field"><label for="eExample">말투 예시 <span class="hint">캐릭터가 할 법한 말을 한두 줄. 작은 모델은 이걸 제일 잘 따라 해</span></label>
-        <textarea id="eExample" maxlength="1000" rows="3" placeholder="예:&#10;오셨어요, 주인님?&#10;오늘은 무엇을 해드릴까요?"></textarea></div>
+        <textarea id="eExample" maxlength="1000" rows="3" placeholder="예:&#10;오늘 날씨 좋다&#10;산책 갈래?"></textarea></div>
       <div class="field"><label for="eMust">꼭 지켜줬으면 좋겠는 설정! <span class="req">제일 우선으로 지켜</span></label>
-        <textarea id="eMust" maxlength="6000" placeholder="예:&#10;나랑은 사귀는 사이야.&#10;상담원 같은 말투 절대 금지."></textarea></div>
+        <textarea id="eMust" maxlength="6000" placeholder="예:&#10;나랑은 친구 사이야.&#10;항상 반말로 말해."></textarea></div>
       <div class="field"><label for="ePrompt">기타 설정 <span class="hint">관계, 배경, 취미, 좋아하는 것 같은 나머지 전부</span></label>
-        <textarea id="ePrompt" maxlength="40000" placeholder="예:&#10;니지가사키 학원 2학년, 스쿨 아이돌 동호회.&#10;취미는 보드게임."></textarea></div>
+        <textarea id="ePrompt" maxlength="40000" placeholder="예:&#10;카페에서 아르바이트를 함.&#10;취미는 보드게임."></textarea></div>
       <details class="peek" id="ePeek"><summary>실제로 들어가는 프롬프트 보기</summary><pre id="ePeekText"></pre></details>
       <div class="sec">채팅방 설정</div>
-      <div class="field"><label for="eStatus">상태 메시지 <span class="hint">이름 밑에 보이는 한 줄</span></label><input type="text" id="eStatus" maxlength="60" placeholder="예: 동아리방에서 연습 중"></div>
+      <div class="field"><label for="eStatus">상태 메시지 <span class="hint">이름 밑에 보이는 한 줄</span></label><input type="text" id="eStatus" maxlength="60" placeholder="예: 산책 중"></div>
       <div class="field"><label for="eGreeting">첫 인사 <span class="hint">새 대화를 시작할 때 캐릭터가 먼저 보내는 말. 비워도 돼.</span></label>
         <textarea id="eGreeting" rows="3" placeholder="예: 왔어?&#10;오늘 뭐 했어?"></textarea></div>
-      <div class="field"><label for="eUser">나를 부르는 이름 <span class="hint">비우면 따로 알려주지 않아</span></label><input type="text" id="eUser" maxlength="40" placeholder="예: 은소"></div>
+      <div class="field"><label for="eUser">나를 부르는 이름 <span class="hint">비우면 따로 알려주지 않아</span></label><input type="text" id="eUser" maxlength="40" placeholder="예: 지우"></div>
       <div class="field"><span class="lbl">테마 색</span><div class="swatches" id="eColors"></div></div>
       <div class="field"><span class="lbl">옵션</span>
         <label class="check"><input type="checkbox" id="eSplit"><span>메신저 톡처럼 짧게, 줄마다 말풍선 나누기<small>끄면 답장 한 덩어리를 말풍선 하나에 보여줘.</small></span></label>
