@@ -87,6 +87,13 @@ def speech_want(c):
         return "casual"
     return None
 
+def is_polite(x):
+    # "~니까" is polite only as "~ㅂ니까/습니까" (갑니까, 합니까); "가니까", "하니까" are casual
+    if x.endswith("니까"):
+        p = x[-3:-2]
+        return bool(p) and "가" <= p <= "힣" and (ord(p) - 0xAC00) % 28 == 17
+    return bool(re.search(r"(요|니다|세요|시오|죠|용|십시오|소서)$", x))
+
 def speech_ok(text, want):
     parts = re.split(r"\n+|(?<=[.!?。？！~…])\s+", re.sub(r"\[\s*앨범[^\]]*\]", "", text))
     sents = []
@@ -96,7 +103,7 @@ def speech_ok(text, want):
             sents.append(x)
     if not sents:
         return True
-    polite = sum(1 for x in sents if re.search(r"(요|니다|니까|세요|시오|죠|용|십시오|소서)$", x)) / len(sents)
+    polite = sum(1 for x in sents if is_polite(x)) / len(sents)
     return polite >= 0.7 if want == "polite" else polite <= 0.3
 
 BANNED = ["도와드리", "도와 드리", "무엇을 도와", "이해했습니다", "인공지능", "언어 모델", "어시스턴트"]

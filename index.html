@@ -362,7 +362,9 @@ function speechOk(text, want){
   const sents=String(text).replace(/\[\s*앨범[^\]]*\]/g,"").split(/\n+|(?<=[.!?。？！~…])\s+/)
     .map(x=>x.replace(/[\s.!?。？！~…ㅋㅎㅠㅜ^*()\-:;,'"]+$/g,"").trim()).filter(x=>x.length>=6 && /[가-힣]$/.test(x) && !/님$/.test(x));   /* skip short calls like "네, 주인님" */
   if(!sents.length) return true;
-  const polite=sents.filter(x=>/(요|니다|니까|세요|시오|죠|용|십시오|소서)$/.test(x)).length/sents.length;
+  /* "~니까" is polite only as "~ㅂ니까/습니까" (갑니까, 합니까); "가니까", "하니까" are casual (must match make_data.py) */
+  const isPolite=x=>{ if(/니까$/.test(x)){ const p=x.charCodeAt(x.length-3); return p>=0xAC00 && p<=0xD7A3 && (p-0xAC00)%28===17; } return /(요|니다|세요|시오|죠|용|십시오|소서)$/.test(x); };
+  const polite=sents.filter(isPolite).length/sents.length;
   return want==="polite" ? polite>=0.7 : polite<=0.3;
 }
 /* a sheet that makes the character a helper (butler, secretary...) may offer help; for everyone else assistant talk is cut.
