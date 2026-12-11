@@ -167,7 +167,7 @@ form#composer{display:flex;gap:8px;align-items:flex-end;padding:10px 16px calc(1
       <div class="rowp" style="margin-top:6px"><b>내 컴퓨터의 Ollama</b></div>
       <div class="rowp"><input id="olHost" value="http://localhost:11434" autocomplete="off" spellcheck="false" aria-label="Ollama 주소"><button class="ghost" id="olList" type="button">모델 목록 불러오기</button></div>
       <div class="rowp"><select id="olModel" aria-label="Ollama 모델" hidden></select><button class="ghost" id="olAdd" type="button" hidden>추가</button></div>
-      <span>Ollama는 이 페이지를 연 컴퓨터에서 켜져 있어야 해. 처음 한 번은 Ollama의 OLLAMA_ORIGINS 설정에 https://eunso0713.github.io 를 넣고 Ollama를 다시 켜줘.</span>
+      <span>Ollama는 이 페이지를 연 컴퓨터에서 켜져 있어야 해. 처음 한 번은 Ollama의 OLLAMA_ORIGINS 설정에 https://jyo1113.github.io 를 넣고 Ollama를 다시 켜줘.</span>
       <div class="rowp"><button class="ghost" id="customDel" type="button">고른 내 모델을 목록에서 빼기</button></div>
     </details>
     <div class="rowp"><button class="ghost" id="delModel" type="button">받아둔 이 모델 지우기</button><button class="ghost" id="closeSet" type="button">닫기</button></div>
@@ -302,7 +302,7 @@ function addCustomOption(id){ if([...$("modelSel").options].some(o=>o.value===id
 (store.get("cl.custom",[])||[]).forEach(addCustomOption);
 const MODEL_LIST = [...$("modelSel").options].map(o=>o.value);
 const MODEL_NAME = Object.fromEntries([...$("modelSel").options].map(o=>[o.value, o.textContent.split(" (")[0]]));
-const OLLAMA_FAIL = "Ollama에 연결이 안 됐어. Ollama가 켜져 있는지, OLLAMA_ORIGINS에 https://eunso0713.github.io 를 넣었는지 확인해줘.";
+const OLLAMA_FAIL = "Ollama에 연결이 안 됐어. Ollama가 켜져 있는지, OLLAMA_ORIGINS에 https://jyo1113.github.io 를 넣었는지 확인해줘.";
 const NO_GPU = "이 브라우저에선 WebGPU가 안 돼서 이 모델을 돌릴 수 없어. 컴퓨터의 크롬이나 엣지 최신 버전으로 열거나, 한국 모델(EXAONE, HyperCLOVA X, Kanana)을 골라줘.";
 /* per-model settings, applied automatically when a model is picked.
    Sampling follows each maker's guidance where it exists; "note" is an extra rule for that model's known habits. */

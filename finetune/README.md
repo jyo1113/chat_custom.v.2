@@ -19,7 +19,7 @@
 | `rina_character.json` | 리나 캐릭터 파일. 메신저에서 "채팅방 → 파일에서 가져오기"로 넣으면 학습 때와 똑같은 설정이 된다 |
 
 ## 순서
-1. https://colab.research.google.com 에서 "GitHub" 탭을 골라 `eunso0713/chat_custom.v.2`를 검색하고 `finetune/train_colab.ipynb`를 연다.
+1. https://colab.research.google.com 에서 "GitHub" 탭을 골라 `jyo1113/chat_custom.v.2`를 검색하고 `finetune/train_colab.ipynb`를 연다.
 2. 런타임 유형을 **T4 GPU**로 바꾼다.
 3. 보안 비밀에 `ANTHROPIC_API_KEY`, `HF_TOKEN`(Write 권한)을 넣는다.
 4. 설정 셀에서 `HF_REPO`를 `내아이디/kanana-rina-chat-GGUF`처럼 바꾼다.
