@@ -328,7 +328,14 @@ const MODEL_CFG = {
   "gguf:TaeyoungLeeJack/kanana-1.5-2.1b-instruct-2505-Q4_K_M-GGUF|kanana-1.5-2.1b-instruct-2505-q4_k_m.gguf": {temperature:0.7, top_p:0.9, repeat_penalty:1.1,
     note:"", tip:"한국어는 자연스러운 편이야. 끝 신호(<|eot_id|>)가 글자로 새는 버릇이 있어서 거기서 끊게 했어."}
 };
-function cfgOf(id){ return MODEL_CFG[id] || {temperature:0.6, top_p:0.9}; }
+/* models the person added: Qwen-based GGUF files (abliterated or fine-tuned) get the Qwen habits handled too */
+const QWEN_GGUF_CFG = {temperature:0.6, top_p:0.8, repeat_penalty:1.1,
+  note:"한자, 중국어, 영어를 섞지 말고 한국어로만 써.", tip:"Qwen 계열로 보여서 반복을 줄이고 랜덤함을 조금 낮췄어. 중국어가 섞이는 버릇도 막아뒀어."};
+function cfgOf(id){
+  if(MODEL_CFG[id]) return MODEL_CFG[id];
+  if(spec(id).kind==="gguf" && /qwen/i.test(id)) return QWEN_GGUF_CFG;
+  return {temperature:0.6, top_p:0.9, repeat_penalty:1.1};
+}
 function paintModelInfo(){
   const id=$("modelSel").value, k=cfgOf(id), bits=["랜덤함 "+k.temperature];
   if(k.top_p!=null) bits.push("top_p "+k.top_p);
@@ -813,7 +820,7 @@ async function askChar(extra){
     };
     const ask=async(sheet)=>{
       const out=await eng.chat(build(sheet));
-      return cutAtEnd(String((out.choices&&out.choices[0]&&out.choices[0].message&&out.choices[0].message.content)||"").replace(/<(think|thought)>[\s\S]*?<\/\1>/g,""));
+      return cutAtEnd(String((out.choices&&out.choices[0]&&out.choices[0].message&&out.choices[0].message.content)||"").replace(/<(think|thought)>[\s\S]*?(<\/\1>|$)/g,"").replace(/^[\s\S]*?<\/(think|thought)>/,""));   /* also a thinking pass cut off before it closed, or one whose opening mark came from the template */
     };
     let reply=await ask(sys);
     /* small models drift out of the speech level they were given: check it, and ask once more if it slipped */
