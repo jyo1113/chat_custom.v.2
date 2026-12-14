@@ -3,6 +3,8 @@ Append the hand-written conversations in handmade/*.jsonl to train.jsonl (no API
 
 Each line of handmade/<who>_*.jsonl is {"turns": [{"role": "user"|"assistant", "content": "..."}]}.
 <who> picks the character sheet (CHARACTERS below), so the sample matches what the chat page sends.
+handmade/generic_*.jsonl lines carry their own made-up sheet instead: {"character": {name, persona, example, must, ...}, "turns": [...]},
+so the model learns to follow whatever sheet a person writes, not only the eight characters.
 Characters in RENAME get a different name in each sample, so renaming them on the page still works.
 Conversations that break the sheet (speech level, assistant talk, too long) are skipped, like make_data.py.
 
@@ -53,14 +55,18 @@ def main():
     rows, report = [], {}
     for f in sorted((HERE / "handmade").glob("*.jsonl")):
         who = f.stem.split("_")[0]
-        if who not in CHARACTERS or (want and who not in want):
+        if (who not in CHARACTERS and who != "generic") or (want and who not in want):
             continue
-        c = load_char(who)
+        c = None if who == "generic" else load_char(who)
         for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
             if not line.strip():
                 continue
             try:
-                turns = json.loads(line)["turns"]
+                row = json.loads(line)
+                turns = row["turns"]
+                if who == "generic":
+                    c = {"split": True, **row["character"]}
+                    assert (c.get("name") or "").strip() and (c.get("persona") or "").strip()
                 assert turns and turns[0]["role"] == "user" and turns[-1]["role"] == "assistant"
                 assert all(t["role"] == ("user", "assistant")[i % 2] and t["content"].strip() for i, t in enumerate(turns))
             except Exception:

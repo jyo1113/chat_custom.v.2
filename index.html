@@ -374,7 +374,7 @@ function speechOk(text, want){
 /* a sheet that makes the character a helper (butler, secretary...) may offer help; for everyone else assistant talk is cut.
    Both must match finetune/make_data.py (SERVANT, ASSIST). */
 const SERVANT_RE=/비서|집사|도우미|어시스턴트|assistant|상담원|메이드|컨시어지/i;
-const ASSIST_RE=/도와\s?드리|무엇을 도와|무엇이든 물어|궁금한 (점|게|거)[^\n]{0,12}(물어|말씀|있으시면|있으면)|질문이 있으시면|도움이 (필요하|되었으면|됐으면|되셨)|편하게 말씀|언제든지? 말씀|어떤 도움|이해했습니다|인공지능|언어 ?모델|어시스턴트|챗봇|(?<![A-Za-z])AI(?![A-Za-z])/;
+const ASSIST_RE=/도와\s?드리|무엇을 도와|무엇이든 물어|궁금한 (점|게|거)[^\n]{0,12}(물어|말씀|있으시면|있으면)|질문이 있으시면|도움이 (필요하|되었으면|됐으면|되셨)|편하게 말씀|언제든지? 말씀|어떤 도움|이해했습니다|인공지능|언어 ?모델|어시스턴트|챗봇|(?<!안 )도와\s?(줄게|줄까|주겠|드릴|줄\s?수 있어|줄\s?수 있으니)|도움을?\s?(줄게|줄까|주겠|드릴|드리)|도움이 될 (수 있|만한|게)|어떻게 도와|필요한 (거|게|것)[^\n]{0,6}(있으면|있으시면)[^\n]{0,6}(언제든|말해|말씀|불러|얘기해)|뭐든지? (말해|말씀|물어)|(뭐든|언제든|필요하면|있으면)\s?말만 해|부탁만 해|(?<![A-Za-z])AI(?![A-Za-z])/;
 function servant(c){ return SERVANT_RE.test([c.name,c.persona,c.must,c.prompt,c.example].join(" ")); }
 function cutAtEnd(t){
   let s=String(t||"");
@@ -383,11 +383,14 @@ function cutAtEnd(t){
 }
 /* small models drift: they start writing the other side's lines, slip into English or Chinese, or repeat themselves.
    Keep the reply up to that point. Returns the cleaned text and how much had to be thrown away. */
-function tidyReply(text, c, userText){
+/* normalised lines of the character's recent replies, to catch it saying the same thing again */
+const lineKey=l=>String(l).replace(/[\s.,!?~…ㅋㅎㅠㅜ^]+/g,"");
+function pastLines(list){ const s=new Set(); list.filter(m=>m.role==="assistant").slice(-12).forEach(m=>String(m.content).split(/\n+/).forEach(l=>{ const k=lineKey(l); if(k.length>=8) s.add(k); })); return s; }
+function tidyReply(text, c, userText, past){
   const name=(c.name||"").trim(), me=(c.userName||"").trim();
   const korean=/[가-힣]/.test(userText||"");          /* only police the language when the person writes Korean */
   const lines=String(text||"").split(/\n+/).map(x=>x.trim()).filter(Boolean);
-  const keep=[], seen=new Set(); let dropped=0, assist=0;
+  const keep=[], seen=new Set(); let dropped=0, assist=0, rep=0;
   for(let l of lines){
     /* "이름: ..." — its own name is stripped, anyone else's name means it started writing the other side: stop */
     const lab=l.match(/^\**\s*([^\s:：]{1,12})\s*\**\s*[:：]\s*/);
@@ -402,12 +405,13 @@ function tidyReply(text, c, userText){
       l=l.replace(/[\u3040-\u30ff\u4e00-\u9fff]/g,"").trim();
     }
     if(!servant(c) && ASSIST_RE.test(l)){ dropped++; assist++; continue; }
-    const key=l.replace(/[\s.!?~…ㅋㅎㅠㅜ]+/g,"");
+    const key=lineKey(l);
     if(!l || (key && seen.has(key))){ dropped++; continue; }
+    if(past && key.length>=8 && past.has(key)){ dropped++; rep++; continue; }   /* word for word what it already said earlier */
     seen.add(key); keep.push(l);
     if(keep.length>=6){ dropped+=lines.length-keep.length-dropped; break; }   /* past 4–6 bubbles it is usually rambling */
   }
-  return {text:keep.join("\n"), bad: !keep.length || dropped>keep.length, assist};
+  return {text:keep.join("\n"), bad: !keep.length || dropped>keep.length, assist, rep};
 }
 /* "gguf:repo|file" means a GGUF file on Hugging Face; anything else is a WebLLM model id */
 function spec(id){ if(id.startsWith("ollama:")){ const [host,model]=id.slice(7).split("|"); return {kind:"ollama", host, model}; } if(id.startsWith("gguf:")){ const [repo,file]=id.slice(5).split("|"); return {kind:"gguf", repo, file}; } return {kind:"webllm"}; }
@@ -851,14 +855,14 @@ async function askChar(extra){
     if(!extra && burst.length>1)
       sys += `\n\n[방금 온 메시지] 상대가 메시지 ${burst.length}개를 연달아 보냈어. 하나도 빼먹지 말고 각각 다 대답해.\n`+burst.map((t,k)=>(k+1)+") "+t.replace(/\s*\n\s*/g," ")).join("\n");
     /* build the request for a given character sheet (Gemma has no system role) */
-    const build=(sheet)=>{
+    const build=(sheet, hot)=>{
       const mo=msgs.map(m=>({...m}));
       if(!cfgOf(engineModel).ft && (c.example||"").trim()) mo.unshift({role:"user",content:"안녕"},{role:"assistant",content:c.example.trim()});   /* small models copy examples best */
       let messages;
       const k=cfgOf(engineModel);
       if(k.mergeSystem){ mo[0].content=sheet+"\n\n---\n\n"+mo[0].content; messages=mo; }
       else messages=[{role:"system",content:sheet}, ...mo];
-      const req={messages, temperature:k.temperature, top_p:k.top_p, max_tokens:k.maxTokens||400};
+      const req={messages, temperature:hot?Math.min(1,k.temperature+0.25):k.temperature, top_p:k.top_p, max_tokens:k.maxTokens||400};
       if(spec(engineModel).kind==="gguf"){ if(k.repeat_penalty) req.repeat_penalty=k.repeat_penalty; if(k.presence_penalty) req.presence_penalty=k.presence_penalty; }
       else { if(k.presence_penalty) req.presence_penalty=k.presence_penalty; if(k.repetition_penalty) req.repetition_penalty=k.repetition_penalty; }
       if(/^Qwen/i.test(engineModel)) req.extra_body={enable_thinking:false};
@@ -868,16 +872,22 @@ async function askChar(extra){
       }
       return req;
     };
-    const ask=async(sheet)=>{
-      const out=await eng.chat(build(sheet));
+    const ask=async(sheet, hot)=>{
+      const out=await eng.chat(build(sheet, hot));
       return cutAtEnd(String((out.choices&&out.choices[0]&&out.choices[0].message&&out.choices[0].message.content)||"").replace(/<(think|thought)>[\s\S]*?(<\/\1>|$)/g,"").replace(/^[\s\S]*?<\/(think|thought)>/,""));   /* also a thinking pass cut off before it closed, or one whose opening mark came from the template */
     };
     const lastUserText=[...turns].reverse().find(m=>m.role==="user")?.content||extra||"";
-    let t1=tidyReply(await ask(sys), c, lastUserText);
-    if(t1.bad){ const t2=tidyReply(await ask(sys), c, lastUserText); if(!t2.bad || t2.text.length>t1.text.length) t1=t2; }
+    const past=pastLines(msgs);
+    let t1=tidyReply(await ask(sys), c, lastUserText, past);
+    if(t1.bad){ const t2=tidyReply(await ask(sys, t1.rep>0), c, lastUserText, past); if(!t2.bad || t2.text.length>t1.text.length) t1=t2; }
     if(t1.assist && !servant(c)){
-      const t2=tidyReply(await ask(sys+`\n\n[경고] 방금 비서처럼 말했어. 너는 도우미가 아니라 ${c.name.trim()||"캐릭터"}(이)야. 돕겠다, 물어봐라, 편하게 말해라 같은 말 없이 네 얘기만 해.`), c, lastUserText);
+      const t2=tidyReply(await ask(sys+`\n\n[경고] 방금 비서처럼 말했어. 너는 도우미가 아니라 ${c.name.trim()||"캐릭터"}(이)야. 돕겠다, 도와줄게, 물어봐라, 편하게 말해라, 필요한 거 있으면 말해 같은 말 없이 네 얘기만 해.`), c, lastUserText, past);
       if(t2.text && t2.assist<=t1.assist && !t2.bad) t1=t2;
+    }
+    /* it repeated itself word for word: ask again, a bit more freely, told not to */
+    if(t1.rep && (t1.bad || t1.rep>=t1.text.split("\n").length)){
+      const t2=tidyReply(await ask(sys+"\n\n[경고] 방금 전에 했던 말을 그대로 또 했어. 이미 한 문장은 다시 쓰지 말고 새로운 말로 답해. 같은 걸 또 물어보면 '아까 말했잖아'처럼 받거나 다른 얘기를 덧붙여.", true), c, lastUserText, past);
+      if(t2.text && (!t2.bad || !t1.text) && t2.rep<=t1.rep && t2.assist<=t1.assist) t1=t2;
     }
     let reply=t1.text;
     /* small models drift out of the speech level they were given: check it, and ask once more if it slipped */

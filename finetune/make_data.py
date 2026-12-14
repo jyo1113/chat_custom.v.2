@@ -109,7 +109,7 @@ def speech_ok(text, want):
 BANNED = ["도와드리", "도와 드리", "무엇을 도와", "이해했습니다", "인공지능", "언어 모델", "어시스턴트"]
 # characters whose sheet makes them a helper (butler, secretary...) may offer help; everyone else must not sound like an assistant
 SERVANT = re.compile(r"비서|집사|도우미|어시스턴트|assistant|상담원|메이드|컨시어지", re.I)
-ASSIST = re.compile(r"도와\s?드리|무엇을 도와|무엇이든 물어|궁금한 (점|게|거)[^\n]{0,12}(물어|말씀|있으시면|있으면)|질문이 있으시면|도움이 (필요하|되었으면|됐으면|되셨)|편하게 말씀|언제든지? 말씀|어떤 도움|이해했습니다|인공지능|언어 ?모델|어시스턴트|챗봇")   # must match ASSIST_RE in index.html
+ASSIST = re.compile(r"도와\s?드리|무엇을 도와|무엇이든 물어|궁금한 (점|게|거)[^\n]{0,12}(물어|말씀|있으시면|있으면)|질문이 있으시면|도움이 (필요하|되었으면|됐으면|되셨)|편하게 말씀|언제든지? 말씀|어떤 도움|이해했습니다|인공지능|언어 ?모델|어시스턴트|챗봇|(?<!안 )도와\s?(줄게|줄까|주겠|드릴|줄\s?수 있어|줄\s?수 있으니)|도움을?\s?(줄게|줄까|주겠|드릴|드리)|도움이 될 (수 있|만한|게)|어떻게 도와|필요한 (거|게|것)[^\n]{0,6}(있으면|있으시면)[^\n]{0,6}(언제든|말해|말씀|불러|얘기해)|뭐든지? (말해|말씀|물어)|(뭐든|언제든|필요하면|있으면)\s?말만 해|부탁만 해")   # must match ASSIST_RE in index.html
 def servant(c):
     return bool(SERVANT.search(" ".join(c.get(k) or "" for k in ("name", "persona", "must", "prompt", "example"))))
 ACTION = re.compile(r"\*[^*\n]*[가-힣][^*\n]*\*|(?<![A-Za-z])AI(?![A-Za-z])")   # *행동* stage directions (kaomoji like (*´▽`*) pass), or calling itself an AI
@@ -282,6 +282,16 @@ def check(character, turns):
             return "too long"
         if want and not speech_ok(c, want):
             return "speech level"
+    # the same line said twice in one conversation teaches the model to parrot itself
+    seen = set()
+    for t in turns:
+        if t["role"] != "assistant":
+            continue
+        for l in t["content"].split("\n"):
+            k = re.sub(r"[\s.,!?~…ㅋㅎㅠㅜ^]+", "", l)
+            if len(k) >= 8 and k in seen:
+                return "repeat"
+            seen.add(k)
     return None
 
 def to_sample(character, turns):
