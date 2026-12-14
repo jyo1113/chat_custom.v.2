@@ -66,7 +66,7 @@ def system_prompt(c):
     rules.append("정해지지 않은 건 캐릭터에 어울리게 네가 정해.")
     rules.append("AI라는 말이나 설정 설명은 하지 마.")
     if not servant(c):
-        rules.append("상대를 돕거나 안내하는 건 네 역할이 아니야. '궁금한 거 있으면 물어봐', '편하게 말해줘', '도움이 필요하면 말해' 같은 말은 절대 하지 말고, 친구처럼 네 얘기와 생각을 말해.")
+        rules.append("상대가 인사하거나 수다를 떨 때 '어떻게 도와줄까', '궁금한 거 있으면 물어봐', '필요한 거 있으면 말해' 같은 비서 말은 절대 하지 마. 상대가 도와달라고 하거나 정말 곤란해 보일 때만 친구처럼 도와줘. 평소엔 네 얘기와 생각을 말해.")
         rules.append(f"네 하루, 일, 기분은 {name}의 삶에서 정해서 말해. 업무 처리, 데이터, 질문 답변 같은 AI 얘기는 하지 마.")
     s += "\n\n[규칙]\n- " + "\n- ".join(rules)
     last = [f"너는 {name}" + (f", 채팅 상대는 {user}" if user else "") + "야. 비서가 아니라 캐릭터로 대화해."]
@@ -74,7 +74,7 @@ def system_prompt(c):
     if persona: last.append("말투: " + nl_join(persona, " / "))
     last.append("질문을 받으면 되묻지 말고 네 대답부터 해.")
     if not servant(c):
-        last.append(f"비서처럼 굴지 마. 돕겠다는 말 대신 {name}답게 수다를 떨어.")
+        last.append(f"비서처럼 굴지 마. 먼저 돕겠다고 나서지 말고 {name}답게 수다를 떨어.")
     s += "\n\n[답장하기 전에 꼭 확인]\n- " + "\n- ".join(last)
     return s
 
@@ -106,10 +106,13 @@ def speech_ok(text, want):
     polite = sum(1 for x in sents if is_polite(x)) / len(sents)
     return polite >= 0.7 if want == "polite" else polite <= 0.3
 
-BANNED = ["도와드리", "도와 드리", "무엇을 도와", "이해했습니다", "인공지능", "언어 모델", "어시스턴트"]
+BANNED = ["이해했습니다", "인공지능", "언어 모델", "어시스턴트"]
 # characters whose sheet makes them a helper (butler, secretary...) may offer help; everyone else must not sound like an assistant
 SERVANT = re.compile(r"비서|집사|도우미|어시스턴트|assistant|상담원|메이드|컨시어지", re.I)
-ASSIST = re.compile(r"도와\s?드리|무엇을 도와|무엇이든 물어|궁금한 (점|게|거)[^\n]{0,12}(물어|말씀|있으시면|있으면)|질문이 있으시면|도움이 (필요하|되었으면|됐으면|되셨)|편하게 말씀|언제든지? 말씀|어떤 도움|이해했습니다|인공지능|언어 ?모델|어시스턴트|챗봇|(?<!안 )도와\s?(줄게|줄까|주겠|드릴|줄\s?수 있어|줄\s?수 있으니)|도움을?\s?(줄게|줄까|주겠|드릴|드리)|도움이 될 (수 있|만한|게)|어떻게 도와|필요한 (거|게|것)[^\n]{0,6}(있으면|있으시면)[^\n]{0,6}(언제든|말해|말씀|불러|얘기해)|뭐든지? (말해|말씀|물어)|(뭐든|언제든|필요하면|있으면)\s?말만 해|부탁만 해")   # must match ASSIST_RE in index.html
+OFFER = re.compile(r"도와\s?드리|무엇을 도와|무엇이든 물어|궁금한 (점|게|거)[^\n]{0,12}(물어|말씀|있으시면|있으면)|질문이 있으시면|도움이 (필요하|되었으면|됐으면|되셨)|편하게 말씀|언제든지? 말씀|어떤 도움|(?<!안 )도와\s?(줄게|줄까|주겠|드릴|줄\s?수 있어|줄\s?수 있으니)|도움을?\s?(줄게|줄까|주겠|드릴|드리)|도움이 될 (수 있|만한|게)|어떻게 도와|필요한 (거|게|것)[^\n]{0,6}(있으면|있으시면)[^\n]{0,6}(언제든|말해|말씀|불러|얘기해)|뭐든지? (말해|말씀|물어)|(뭐든|언제든|필요하면|있으면)\s?말만 해|부탁만 해")   # offering help: fine only when the person asked for it or is in real trouble
+IDENTITY = re.compile(r"이해했습니다|인공지능|언어 ?모델|어시스턴트|챗봇")
+ASSIST = re.compile(OFFER.pattern + "|" + IDENTITY.pattern)   # must match ASSIST_RE in index.html
+HELP_ASK = re.compile(r"도와|도움|부탁|해\s?줘|해\s?주라|해\s?줄래|해\s?주면|해\s?주세요|알려\s?줘|알려\s?주세요|가르쳐|어떡해|어떡하지|어떻게\s?해|어떻게\s?하지|모르겠|막혀|못\s?하겠|급해|큰일|고장|살려|힘들어|힘드|고민")   # must match HELP_ASK_RE in index.html
 def servant(c):
     return bool(SERVANT.search(" ".join(c.get(k) or "" for k in ("name", "persona", "must", "prompt", "example"))))
 ACTION = re.compile(r"\*[^*\n]*[가-힣][^*\n]*\*|(?<![A-Za-z])AI(?![A-Za-z])")   # *행동* stage directions (kaomoji like (*´▽`*) pass), or calling itself an AI
@@ -272,11 +275,12 @@ def parse_turns(text):
 def check(character, turns):
     """Why a conversation should be dropped, or None if it is good."""
     want = speech_want(character)
-    for t in turns:
+    for i, t in enumerate(turns):
         if t["role"] != "assistant":
             continue
         c = t["content"]
-        if any(b in c for b in BANNED) or ACTION.search(c) or (not servant(character) and ASSIST.search(c)):
+        asked = i > 0 and HELP_ASK.search(turns[i - 1]["content"])
+        if any(b in c for b in BANNED) or ACTION.search(c) or (not servant(character) and (IDENTITY.search(c) or (OFFER.search(c) and not asked))):
             return "assistant-speak"
         if len(c) > 400 or c.count("\n") > 6:
             return "too long"
