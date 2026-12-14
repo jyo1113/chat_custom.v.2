@@ -81,24 +81,25 @@ def system_prompt(c):
 # ---------------------------------------------------------------- speech level check (same as the page)
 def speech_want(c):
     t = " ".join([c.get("must", ""), c.get("persona", ""), c.get("example", "")])
-    if re.search(r"존댓말|존대|높임말|경어", t) and not re.search(r"존댓말\s*(금지|하지\s*마|쓰지\s*마)", t):
+    if re.search(r"존댓말|존대|높임말|경어", t) and not re.search(r"존댓말\s*(금지|하지\s*마|쓰지\s*마|안\s*(씀|써|쓰|함|해))", t):
         return "polite"
-    if re.search(r"반말", t) and not re.search(r"반말\s*(금지|하지\s*마|쓰지\s*마)", t):
+    if re.search(r"반말", t) and not re.search(r"반말\s*(금지|하지\s*마|쓰지\s*마|안\s*(씀|써|쓰|함|해))", t):
         return "casual"
     return None
 
 def is_polite(x):
-    # "~니까" is polite only as "~ㅂ니까/습니까" (갑니까, 합니까); "가니까", "하니까" are casual
-    if x.endswith("니까"):
+    # "~니까/~니다" are polite only as "~ㅂ니까/습니다" (갑니까, 합니다); "가니까", "아니다" are casual
+    if x.endswith("니까") or x.endswith("니다"):
         p = x[-3:-2]
         return bool(p) and "가" <= p <= "힣" and (ord(p) - 0xAC00) % 28 == 17
-    return bool(re.search(r"(요|니다|세요|시오|죠|용|십시오|소서)$", x))
+    return bool(re.search(r"(요|세요|시오|죠|용|십시오|소서)$", x))
 
 def speech_ok(text, want):
     parts = re.split(r"\n+|(?<=[.!?。？！~…])\s+", re.sub(r"\[\s*앨범[^\]]*\]", "", text))
     sents = []
     for x in parts:
         x = re.sub(r"[\s.!?。？！~…ㅋㅎㅠㅜ^*()\-:;,'\"]+$", "", x).strip()
+        x = re.sub(r"[\s,]+(누나|언니|오빠|형|선배|선배님|쌤|선생님|씨|자기야|자기)$", "", x).strip()   # "미안해요 누나": judge the ending before the call
         if len(x) >= 6 and re.search(r"[가-힣]$", x) and not x.endswith("님"):
             sents.append(x)
     if not sents:

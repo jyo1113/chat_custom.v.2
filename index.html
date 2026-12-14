@@ -358,16 +358,16 @@ const END_MARKS=["<|eot_id|>","<|end_of_text|>","<|im_end|>","<|endofturn|>","<|
 /* speech level the person asked for: "polite" (존댓말), "casual" (반말) or null */
 function speechWant(c){
   const t=[c.must,c.persona,c.example].join(" ");
-  if(/존댓말|존대|높임말|경어/.test(t) && !/존댓말\s*(금지|하지\s*마|쓰지\s*마)/.test(t)) return "polite";
-  if(/반말/.test(t) && !/반말\s*(금지|하지\s*마|쓰지\s*마)/.test(t)) return "casual";
+  if(/존댓말|존대|높임말|경어/.test(t) && !/존댓말\s*(금지|하지\s*마|쓰지\s*마|안\s*(씀|써|쓰|함|해))/.test(t)) return "polite";
+  if(/반말/.test(t) && !/반말\s*(금지|하지\s*마|쓰지\s*마|안\s*(씀|써|쓰|함|해))/.test(t)) return "casual";
   return null;
 }
 function speechOk(text, want){
   const sents=String(text).replace(/\[\s*앨범[^\]]*\]/g,"").split(/\n+|(?<=[.!?。？！~…])\s+/)
-    .map(x=>x.replace(/[\s.!?。？！~…ㅋㅎㅠㅜ^*()\-:;,'"]+$/g,"").trim()).filter(x=>x.length>=6 && /[가-힣]$/.test(x) && !/님$/.test(x));   /* skip short calls like "네, 주인님" */
+    .map(x=>x.replace(/[\s.!?。？！~…ㅋㅎㅠㅜ^*()\-:;,'"]+$/g,"").trim().replace(/[\s,]+(누나|언니|오빠|형|선배|선배님|쌤|선생님|씨|자기야|자기)$/,"").trim()).filter(x=>x.length>=6 && /[가-힣]$/.test(x) && !/님$/.test(x));   /* skip short calls like "네, 주인님" */
   if(!sents.length) return true;
-  /* "~니까" is polite only as "~ㅂ니까/습니까" (갑니까, 합니까); "가니까", "하니까" are casual (must match make_data.py) */
-  const isPolite=x=>{ if(/니까$/.test(x)){ const p=x.charCodeAt(x.length-3); return p>=0xAC00 && p<=0xD7A3 && (p-0xAC00)%28===17; } return /(요|니다|세요|시오|죠|용|십시오|소서)$/.test(x); };
+  /* "~니까/~니다" are polite only as "~ㅂ니까/습니다" (갑니까, 합니다); "가니까", "아니다" are casual (must match make_data.py) */
+  const isPolite=x=>{ if(/니[까다]$/.test(x)){ const p=x.charCodeAt(x.length-3); return p>=0xAC00 && p<=0xD7A3 && (p-0xAC00)%28===17; } return /(요|세요|시오|죠|용|십시오|소서)$/.test(x); };
   const polite=sents.filter(isPolite).length/sents.length;
   return want==="polite" ? polite>=0.7 : polite<=0.3;
 }
