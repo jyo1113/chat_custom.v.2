@@ -1,0 +1,135 @@
+🦥 Unsloth: Will patch your computer to enable 2x faster free finetuning.
+W1214 15:19:16.935000 3134017 .venv/lib/python3.12/site-packages/torch/utils/_pytree.py:630] <enum 'KernelPreference'> is an Enum subclass and is now natively supported by torch.compile as an opaque value type. Calling register_constant() on Enum subclasses is deprecated and will be an error in a future release.
+W1214 15:19:17.099000 3134017 .venv/lib/python3.12/site-packages/torch/utils/_pytree.py:630] <enum 'ScaleCalculationMode'> is an Enum subclass and is now natively supported by torch.compile as an opaque value type. Calling register_constant() on Enum subclasses is deprecated and will be an error in a future release.
+Unsloth: xformers does not load with torch 2.14.1+cu130, using PyTorch attention (UNSLOTH_ENABLE_LOGGING=1 for the fix).
+🦥 Unsloth Zoo will now patch everything to make training faster!
+학습 대화: 6350 개 / 바탕 모델: huihui-ai/Huihui-Qwen3.5-4B-abliterated
+==((====))==  Unsloth 2026.12.8: Fast Qwen3_5 patching. Transformers: 5.18.0.
+   \\   /|    NVIDIA H200. Num GPUs = 1. Max memory: 139.801 GB. Platform: Linux.
+O^O/ \_/ \    Torch: 2.14.1+cu130. CUDA: 9.0. CUDA Toolkit: 13.0. Triton: 3.8.0
+\        /    Bfloat16 = TRUE. FA [Xformers = None. FA2 = False]
+ "-____-"     Free license: http://github.com/unslothai/unsloth
+Unsloth: Fast downloading is enabled - ignore downloading bars which are red colored!
+[huggingface_hub.utils._http|WARNING]Your IP address has downloaded a large amount without being logged in over the last 30 days. To protect our platform health, once it reaches the max quota for anonymous downloads, downloads will be throttled or blocked. Log in to use your account's own allowance.
+/home/work/research/research_es/report/action_recognition/ppt/ppt/.venv/lib/python3.12/site-packages/transformers/models/qwen2_vl/image_processing_qwen2_vl.py:129: FutureWarning: Passing `min_pixels` and `max_pixels` to a processor call is deprecated and will be removed in v5.23. Pass in `size={'longest_edge': xxx, 'shortest_edge': xxx} to override the target size.`
+  warnings.warn(
+Unsloth: compiling each transformer block as one region (Qwen3_5DecoderLayer).
+Unsloth: transformers renamed `warmup_ratio` to `warmup_steps`. Forwarding your value to `warmup_steps` - update your code when convenient. If you also passed `warmup_steps` as 0.1, that is its default here and cannot be distinguished from leaving it unset, so `warmup_ratio` was used; drop `warmup_ratio` to keep it.
+`causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is not installed. This is correct but much slower; install `causal_conv1d` for the optimized kernel.
+  File "/home/work/research/research_es/report/action_recognition/ppt/ppt/.venv/lib/python3.12/site-packages/multiprocess/process.py", line 314, in _bootstrap
+    self.run()
+  File "/home/work/research/research_es/report/action_recognition/ppt/ppt/.venv/lib/python3.12/site-packages/multiprocess/process.py", line 108, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/work/research/research_es/report/action_recognition/ppt/ppt/.venv/lib/python3.12/site-packages/multiprocess/managers.py", line 599, in _run_server
+    server.serve_forever()
+  File "/home/work/research/research_es/report/action_recognition/ppt/ppt/.venv/lib/python3.12/site-packages/multiprocess/managers.py", line 184, in serve_forever
+    sys.exit(0)
+SystemExit: 0
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/home/work/research/research_es/report/action_recognition/ppt/ppt/.venv/lib/python3.12/site-packages/multiprocess/util.py", line 303, in _run_finalizers
+    finalizer()
+  File "/home/work/research/research_es/report/action_recognition/ppt/ppt/.venv/lib/python3.12/site-packages/multiprocess/util.py", line 227, in __call__
+    res = self._callback(*self._args, **self._kwargs)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/work/research/research_es/report/action_recognition/ppt/ppt/.venv/lib/python3.12/site-packages/multiprocess/util.py", line 136, in _remove_temp_dir
+    rmtree(tempdir, onerror=onerror)
+  File "/usr/lib/python3.12/shutil.py", line 785, in rmtree
+    _rmtree_safe_fd(fd, path, onexc)
+  File "/usr/lib/python3.12/shutil.py", line 717, in _rmtree_safe_fd
+    onexc(os.unlink, fullname, err)
+  File "/usr/lib/python3.12/shutil.py", line 764, in onexc
+    return onerror(func, path, exc_info)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/shutil.py", line 715, in _rmtree_safe_fd
+    os.unlink(entry.name, dir_fd=topfd)
+OSError: [Errno 16] Device or resource busy: '.nfs80e7f26d02b945c300004a06'
+  File "/home/work/research/research_es/report/action_recognition/ppt/ppt/.venv/lib/python3.12/site-packages/multiprocess/process.py", line 314, in _bootstrap
+    self.run()
+  File "/home/work/research/research_es/report/action_recognition/ppt/ppt/.venv/lib/python3.12/site-packages/multiprocess/process.py", line 108, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/work/research/research_es/report/action_recognition/ppt/ppt/.venv/lib/python3.12/site-packages/multiprocess/managers.py", line 599, in _run_server
+    server.serve_forever()
+  File "/home/work/research/research_es/report/action_recognition/ppt/ppt/.venv/lib/python3.12/site-packages/multiprocess/managers.py", line 184, in serve_forever
+    sys.exit(0)
+SystemExit: 0
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/home/work/research/research_es/report/action_recognition/ppt/ppt/.venv/lib/python3.12/site-packages/multiprocess/util.py", line 303, in _run_finalizers
+    finalizer()
+  File "/home/work/research/research_es/report/action_recognition/ppt/ppt/.venv/lib/python3.12/site-packages/multiprocess/util.py", line 227, in __call__
+    res = self._callback(*self._args, **self._kwargs)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/work/research/research_es/report/action_recognition/ppt/ppt/.venv/lib/python3.12/site-packages/multiprocess/util.py", line 136, in _remove_temp_dir
+    rmtree(tempdir, onerror=onerror)
+  File "/usr/lib/python3.12/shutil.py", line 785, in rmtree
+    _rmtree_safe_fd(fd, path, onexc)
+  File "/usr/lib/python3.12/shutil.py", line 717, in _rmtree_safe_fd
+    onexc(os.unlink, fullname, err)
+  File "/usr/lib/python3.12/shutil.py", line 764, in onexc
+    return onerror(func, path, exc_info)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/shutil.py", line 715, in _rmtree_safe_fd
+    os.unlink(entry.name, dir_fd=topfd)
+OSError: [Errno 16] Device or resource busy: '.nfs80e7f2720d28288a00004a07'
+Unsloth: Packing is on by default: 6350 documents -> 3795 packed rows. Batch size x gradient accumulation 8 x 1 -> 5 x 1 keeps about 8.4 documents per optimizer step (759 steps per epoch, 794 unpacked). Set packing = False in SFTConfig (or UNSLOTH_DEFAULT_PACKING=0) to turn it off.
+배우는 부분 미리보기 (캐릭터 답장만 나와야 정상):
+ 음.. 그럼 어제 일
+카스미가 동아리방 프린터 고장났다고 울상이었거든
+가서 봤더니 전원 코드가 빠져 있었어
+리나짱 보드, 허탈허탈! (￣▽￣;)<|im_end|><think>
+
+</think>
+
+응 그래서 꽂아줬더니
+'역시 리나코!' 하면서 엄청 칭찬받았어
+코드 한 줄도 안 쳤는데..<|im_end|>아... 그랬구나 많이 힘들었겠다
+나도 그런 날은 하루 종일 기운이 빠지더라
+지금은 좀 괜찮아?<|im_end|><think>
+
+</think>
+
+나는 수업 끝나고 집에 와서 계속 누워 있었어
+근데 점심도 못 먹었다고? 그럼 안 돼..
+처음부터 학습 
+The tokenizer has new PAD/BOS/EOS tokens that differ from the model config and generation config. The model config and generation config were aligned accordingly, being updated with the tokenizer's values. Updated tokens: {'eos_token_id': 248046}.
+==((====))==  Unsloth - 2x faster free finetuning | Num GPUs used = 1
+   \\   /|    Num examples = 3,795 | Num Epochs = 2 | Total steps = 1,518
+O^O/ \_/ \    Batch size per device = 5 | Gradient accumulation steps = 1
+\        /    Data Parallel GPUs = 1 | Total batch size (5 x 1 x 1) = 5
+ "-____-"     Trainable parameters = 64,929,792 of 4,604,195,328 (1.41% trained)
+                                                   {'train_runtime': '3094', 'train_samples_per_second': '2.453', 'train_steps_per_second': '0.491', 'train_loss': '2.108', 'epoch': '2'}
+Unsloth: Restored added_tokens_decoder metadata in ckpt_v4_scratch/final_lora/tokenizer_config.json.
+LoRA 저장: ckpt_v4_scratch/final_lora
+Unsloth: Merging model weights to 16-bit format...
+Detected local model directory: /home/work/research/research_es/report/action_recognition/ppt/ppt/base_model
+Unsloth: Restored added_tokens_decoder metadata in out_gguf/tokenizer_config.json.
+Found HuggingFace hub cache directory: /home/work/research/research_es/report/action_recognition/ppt/ppt/.cache/hf/hub
+Unsloth: Merge process complete. Saved to `/home/work/research/research_es/report/action_recognition/ppt/ppt/out_gguf`
+Unsloth: Converting to GGUF format...
+==((====))==  Unsloth: Conversion from HF to GGUF information
+   \\   /|    [0] Installing llama.cpp might take 3 minutes.
+O^O/ \_/ \    [1] Converting HF to GGUF bf16 might take 3 minutes.
+\        /    [2] Converting GGUF bf16 to ['q4_k_m'] might take 10 minutes each.
+ "-____-"     In total, you will have to wait at least 16 minutes.
+
+Unsloth: llama.cpp found in the system. Skipping installation.
+Unsloth: Preparing converter script...
+Unsloth: [1] Converting model into bf16 GGUF format.
+This might take 3 minutes...
+Unsloth: Initial conversion completed! Files: ['out_gguf_gguf/base_model.BF16.gguf', 'out_gguf_gguf/base_model.BF16-mmproj.gguf']
+Unsloth: [2] Converting GGUF bf16 into q4_k_m. This might take 10 minutes...
+Unsloth: Model files cleanup...
+Unsloth: All GGUF conversions completed successfully!
+Generated files: ['out_gguf_gguf/base_model.Q4_K_M.gguf', 'out_gguf_gguf/base_model.BF16-mmproj.gguf']
+Unsloth: No Ollama template mapping found for model '/home/work/research/research_es/report/action_recognition/ppt/ppt/base_model'. Skipping Ollama Modelfile
+
+
+Unsloth: example usage for Multimodal LLMs: /home/work/research/research_es/report/action_recognition/ppt/ppt/.cache/llama.cpp/llama-mtmd-cli -m out_gguf_gguf/base_model.Q4_K_M.gguf --mmproj out_gguf_gguf/base_model.BF16-mmproj.gguf
+Unsloth: load image inside llama.cpp runner: /image test_image.jpg
+Unsloth: Prompt model to describe the image
+GGUF 저장: out_gguf
