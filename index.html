@@ -779,9 +779,17 @@ function note(text){ const n=document.createElement("div"); n.className="note"; 
 
 /* ---------- talking to Claude ---------- */
 /* small models: short prompt, the person's must-keep rules first and again at the very end */
+/* the code works out what is past and what is still to come today; a small model gets this wrong from the clock alone */
 function nowLine(d){
   const h=d.getHours(), part=h<6?"새벽":h<12?"오전":h<18?"오후":h<21?"저녁":"밤";
-  return `[지금 시각] ${"일월화수목금토"[d.getDay()]}요일 ${part} ${h%12||12}시쯤이야.`;
+  const day=[["아침",5,11],["점심",11,14],["저녁",18,21],["밤",21,24]];
+  const gone=day.filter(x=>x[2]<=h).map(x=>x[0]).join(", "), left=day.filter(x=>x[1]>h).map(x=>x[0]).join(", ");
+  let s=`[지금 시각] 오늘은 ${d.getFullYear()}년 ${d.getMonth()+1}월 ${d.getDate()}일 ${"일월화수목금토"[d.getDay()]}요일이고, 지금은 ${part} ${h%12||12}시쯤이야.`;
+  if(gone && left) s+=` 오늘 ${gone}은 이미 지났고, ${left}은 아직 안 왔어.`;
+  else if(gone) s+=` 오늘 ${gone}은 이미 지났어.`;
+  else if(left) s+=` 오늘 ${left}은 아직 안 왔어.`;
+  if(left) s+=" 아직 안 온 때의 일은 앞으로 할 일로 말해.";
+  return s;
 }
 function systemPrompt(c){
   const name=c.name.trim()||"캐릭터";
@@ -991,7 +999,7 @@ function maybeSpeakFirst(){
   store.set(fk, now);
   const gapMin=Math.round((now-last)/60000);
   const gap = gapMin>=1440 ? Math.round(gapMin/1440)+"일" : gapMin>=60 ? Math.round(gapMin/60)+"시간" : gapMin+"분";
-  const clock = new Date().toLocaleString("ko-KR",{weekday:"short",hour:"numeric",minute:"2-digit"});
+  const clock = new Date().toLocaleString("ko-KR",{month:"long",day:"numeric",weekday:"short",hour:"numeric",minute:"2-digit"});
   askChar("(상황 메모, 캐릭터에게만 보임: 마지막 대화 후 약 "+gap+"이 지났고, 지금은 "+clock+"이야. 상대가 방금 채팅방을 열었어. 먼저 보내고 싶은 말을 짧게 보내. 이 메모는 언급하지 마.)");
 }
 
