@@ -337,7 +337,7 @@ const QWEN_GGUF_CFG = {temperature:0.6, top_p:0.8, repeat_penalty:1.1,
   note:"한자, 중국어, 영어를 섞지 말고 한국어로만 써.", tip:"Qwen 계열로 보여서 반복을 줄이고 랜덤함을 조금 낮췄어. 중국어가 섞이는 버릇도 막아뒀어."};
 /* our own fine-tuned models (finetune/ → Hugging Face "...-chat-GGUF"): they learned the character sheet as is,
    so they get it exactly as in training, a bit less randomness, and shorter replies */
-const FT_CFG = {temperature:0.5, top_p:0.85, repeat_penalty:1.12, maxTokens:220, ft:true,
+const FT_CFG = {temperature:0.4, top_p:0.85, repeat_penalty:1.05, maxTokens:220, ft:true,
   tip:"말투 학습한 모델이라 학습 때와 똑같은 형식으로 설정을 넘기고, 엉뚱하게 새는 걸 막으려고 랜덤함과 답 길이를 줄였어."};
 function cfgOf(id){
   if(MODEL_CFG[id]) return MODEL_CFG[id];
@@ -774,6 +774,10 @@ function note(text){ const n=document.createElement("div"); n.className="note"; 
 
 /* ---------- talking to Claude ---------- */
 /* small models: short prompt, the person's must-keep rules first and again at the very end */
+function nowLine(d){
+  const h=d.getHours(), part=h<6?"새벽":h<12?"오전":h<18?"오후":h<21?"저녁":"밤";
+  return `[지금 시각] ${"일월화수목금토"[d.getDay()]}요일 ${part} ${h%12||12}시쯤이야. 아직 안 지난 시간의 일은 이미 한 것처럼 말하지 마. 시각 얘기를 일부러 꺼내지는 마.`;
+}
 function systemPrompt(c){
   const name=c.name.trim()||"캐릭터";
   const persona=c.persona.trim(), must=c.must.trim(), etc=c.prompt.trim(), ex=(c.example||"").trim();
@@ -855,6 +859,8 @@ async function askChar(extra){
     catch(err){ throw new Error(err&&err.message==="nogpu" ? NO_GPU : "모델을 못 불러왔어. 메모리가 부족하면 위쪽 '모델'에서 더 가벼운 걸 골라줘."); }
     $("status").textContent="입력 중…"; typing=typingRow(c);
     let sys=systemPrompt(c);
+    /* by the hour, not the minute: the start of the prompt stays the same, so the browser does not reread the whole chat each time */
+    if(!extra && cfgOf(engineModel).ft) sys += "\n\n"+nowLine(new Date());
     /* several messages in a row: list them, or a small model answers only the last one */
     const burst=[]; for(let k=turns.length-1;k>=0 && turns[k].role==="user";k--) burst.unshift(turns[k].content);
     if(!extra && burst.length>1)
