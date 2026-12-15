@@ -42,6 +42,15 @@
 `handmade/<캐릭터>_<아무거나>.jsonl`에 한 줄에 대화 하나씩 `{"turns": [{"role": "user", ...}, {"role": "assistant", ...}]}`로 넣고, `add_handmade.py`의 `CHARACTERS`에 캐릭터 파일을 적는다. `python add_handmade.py --check`로 말투 검사를 할 수 있다.
 태오·미경처럼 `RENAME`에 적힌 캐릭터는 대화마다 이름이 바뀌어 들어가서, 메신저에서 이름을 바꿔도 잘 따라간다.
 
+## 5차 데이터 (7,150개)
+`cp data/train_base.jsonl v5_train.jsonl && python add_handmade.py --out v5_train.jsonl` (sha256 828fb7e6dabe3990…)
+
+v2.2를 써 보면서 나온 문제를 고치려고 만들었다.
+- 새 손글씨 대화 800개 (`"at"`이 있는 줄): 리나 100, 다른 캐릭터 7명 140, 아무 설정 캐릭터 560명 560개. 시제, 일정, 끼니, 밥 사주기, 되물음, 연달아 온 톡, 고민, 추천, 설명, 농담, 화해, 정정 등.
+- 사이트가 보내는 시각 안내를 학습 때도 똑같이 넣는다 (`now_line.py`, index.html의 `nowLine()`과 같아야 함). 시간 얘기가 없는 예전 대화 730개에도 넣는다.
+- 리나짱 보드 이모티콘을 240여 종에서 쉬운 모양 13개로 통일했다 (`simple_faces.py`). 거의 한 번씩만 나와서 모델이 모양을 섞어 깨뜨렸다.
+- 학습: `v5_train.py` (4차와 같은 설정).
+
 ## 시간
 - 학습: Colab 무료 T4로 30분~1시간.
 - 결과 파일: 2B 모델 기준 약 1.3~1.5GB (Q4_K_M).
