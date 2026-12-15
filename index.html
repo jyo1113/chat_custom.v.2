@@ -780,6 +780,8 @@ function note(text){ const n=document.createElement("div"); n.className="note"; 
 /* ---------- talking to Claude ---------- */
 /* small models: short prompt, the person's must-keep rules first and again at the very end */
 /* the code works out what is past and what is still to come today; a small model gets this wrong from the clock alone */
+/* a page cannot read free memory, but a device that runs short of it answers slowly: the time one answer took decides how many rewrites are fine */
+const redoMax = ms => ms<=8000 ? 4 : ms<=20000 ? 2 : ms<=60000 ? 1 : 0;
 function nowLine(d){
   const h=d.getHours(), part=h<6?"새벽":h<12?"오전":h<18?"오후":h<21?"저녁":"밤";
   const day=[["아침",5,11],["점심",11,14],["저녁",18,21],["밤",21,24]];
@@ -897,15 +899,17 @@ async function askChar(extra){
       }
       return req;
     };
+    let askMs=0;
     const ask=async(sheet, hot)=>{
-      const out=await eng.chat(build(sheet, hot));
+      const t0=performance.now(), out=await eng.chat(build(sheet, hot)); askMs=performance.now()-t0;
       return cutAtEnd(String((out.choices&&out.choices[0]&&out.choices[0].message&&out.choices[0].message.content)||"").replace(/<(think|thought)>[\s\S]*?(<\/\1>|$)/g,"").replace(/^[\s\S]*?<\/(think|thought)>/,""));   /* also a thinking pass cut off before it closed, or one whose opening mark came from the template */
     };
     const lastUserText=[...turns].reverse().find(m=>m.role==="user")?.content||extra||"";
     const past=pastLines(msgs);
     let t1=tidyReply(await ask(sys), c, lastUserText, past);
-    /* every rewrite costs a full answer's time: one at most, unless there is nothing to show yet */
-    let redo=1; const again1=()=>redo-->0 || !t1.text;
+    /* every rewrite costs a full answer's time: our own models get 0 to 4 depending on how fast the last answer came (others: 1 for now),
+       and always another try when there is nothing to show yet */
+    let redone=0; const again1=()=>{ const go=!t1.text || redone<(cfgOf(engineModel).ft ? redoMax(askMs) : 1); if(go) redone++; return go; };
     if(t1.bad && again1()){ const t2=tidyReply(await ask(sys, t1.rep>0), c, lastUserText, past); if(!t2.bad || t2.text.length>t1.text.length) t1=t2; }
     if(t1.assist && !servant(c) && again1()){
       const t2=tidyReply(await ask(sys+`\n\n[경고] 방금 비서처럼 말했어. 너는 도우미가 아니라 ${c.name.trim()||"캐릭터"}(이)야. 돕겠다, 도와줄게, 물어봐라, 편하게 말해라, 필요한 거 있으면 말해 같은 말 없이 네 얘기만 해.`), c, lastUserText, past);
