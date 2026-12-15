@@ -781,7 +781,7 @@ function note(text){ const n=document.createElement("div"); n.className="note"; 
 /* small models: short prompt, the person's must-keep rules first and again at the very end */
 function nowLine(d){
   const h=d.getHours(), part=h<6?"새벽":h<12?"오전":h<18?"오후":h<21?"저녁":"밤";
-  return `[지금 시각] ${"일월화수목금토"[d.getDay()]}요일 ${part} ${h%12||12}시쯤이야. 아직 안 지난 시간의 일은 이미 한 것처럼 말하지 마. 시각 얘기를 일부러 꺼내지는 마.`;
+  return `[지금 시각] ${"일월화수목금토"[d.getDay()]}요일 ${part} ${h%12||12}시쯤이야.`;
 }
 function systemPrompt(c){
   const name=c.name.trim()||"캐릭터";
@@ -866,10 +866,11 @@ async function askChar(extra){
     let sys=systemPrompt(c);
     /* by the hour, not the minute: the start of the prompt stays the same, so the browser does not reread the whole chat each time */
     if(!extra && cfgOf(engineModel).ft) sys += "\n\n"+nowLine(new Date());
-    /* several messages in a row: list them, or a small model answers only the last one */
-    const burst=[]; for(let k=turns.length-1;k>=0 && turns[k].role==="user";k--) burst.unshift(turns[k].content);
-    if(!extra && burst.length>1)
-      sys += `\n\n[방금 온 메시지] 상대가 메시지 ${burst.length}개를 연달아 보냈어. 하나도 빼먹지 말고 각각 다 대답해.\n`+burst.map((t,k)=>(k+1)+") "+t.replace(/\s*\n\s*/g," ")).join("\n");
+    /* several messages in a row: remind a small model not to answer only the last one. No numbered list (it copies the numbers),
+       and nothing at all for our own models: they never saw this note in training */
+    let burst=0; for(let k=turns.length-1;k>=0 && turns[k].role==="user";k--) burst++;
+    if(!extra && burst>1 && !cfgOf(engineModel).ft)
+      sys += "\n\n[방금 온 메시지] 상대가 메시지 "+burst+"개를 연달아 보냈어. 번호를 매기지 말고, 친구랑 톡하듯 한 번에 이어서 답해.";
     /* build the request for a given character sheet (Gemma has no system role) */
     const build=(sheet, hot)=>{
       const mo=msgs.map(m=>({...m}));
@@ -895,20 +896,22 @@ async function askChar(extra){
     const lastUserText=[...turns].reverse().find(m=>m.role==="user")?.content||extra||"";
     const past=pastLines(msgs);
     let t1=tidyReply(await ask(sys), c, lastUserText, past);
-    if(t1.bad){ const t2=tidyReply(await ask(sys, t1.rep>0), c, lastUserText, past); if(!t2.bad || t2.text.length>t1.text.length) t1=t2; }
-    if(t1.assist && !servant(c)){
+    /* every rewrite costs a full answer's time: one at most, unless there is nothing to show yet */
+    let redo=1; const again1=()=>redo-->0 || !t1.text;
+    if(t1.bad && again1()){ const t2=tidyReply(await ask(sys, t1.rep>0), c, lastUserText, past); if(!t2.bad || t2.text.length>t1.text.length) t1=t2; }
+    if(t1.assist && !servant(c) && again1()){
       const t2=tidyReply(await ask(sys+`\n\n[경고] 방금 비서처럼 말했어. 너는 도우미가 아니라 ${c.name.trim()||"캐릭터"}(이)야. 돕겠다, 도와줄게, 물어봐라, 편하게 말해라, 필요한 거 있으면 말해 같은 말 없이 네 얘기만 해.`), c, lastUserText, past);
       if(t2.text && t2.assist<=t1.assist && !t2.bad) t1=t2;
     }
     /* it repeated itself word for word: ask again, a bit more freely, told not to */
-    if(t1.rep && (t1.bad || t1.rep>=t1.text.split("\n").length)){
+    if(t1.rep && (t1.bad || t1.rep>=t1.text.split("\n").length) && again1()){
       const t2=tidyReply(await ask(sys+"\n\n[경고] 방금 전에 했던 말을 그대로 또 했어. 이미 한 문장은 다시 쓰지 말고 새로운 말로 답해. 같은 걸 또 물어보면 '아까 말했잖아'처럼 받거나 다른 얘기를 덧붙여.", true), c, lastUserText, past);
       if(t2.text && (!t2.bad || !t1.text) && t2.rep<=t1.rep && t2.assist<=t1.assist) t1=t2;
     }
     let reply=t1.text;
     /* small models drift out of the speech level they were given: check it, and ask once more if it slipped */
     const want=speechWant(c);
-    if(reply && want && !speechOk(reply,want)){
+    if(reply && want && !speechOk(reply,want) && again1()){
       const again=await ask(sys+(want==="polite"
         ? "\n\n[경고] 반드시 모든 문장을 존댓말(~요, ~습니다)로 끝내. 반말은 한 문장도 쓰지 마."
         : "\n\n[경고] 반드시 모든 문장을 반말로 써. 존댓말(~요, ~습니다)은 한 문장도 쓰지 마."));
