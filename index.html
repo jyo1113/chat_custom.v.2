@@ -780,6 +780,9 @@ function note(text){ const n=document.createElement("div"); n.className="note"; 
 /* ---------- talking to Claude ---------- */
 /* small models: short prompt, the person's must-keep rules first and again at the very end */
 /* the code works out what is past and what is still to come today; a small model gets this wrong from the clock alone */
+/* a text emoticon like (=^･ω･^=) belongs to the words before it: never a bubble of its own */
+const isFace = t => t.length<=25 && /[(（^＾]/.test(t) && !/[가-힣]|[a-z0-9]{3}|\[/i.test(t);
+const joinFace = (out,t) => { if(out.length && isFace(t)) out[out.length-1]+=" "+t; else out.push(t); return out; };
 /* a page cannot read free memory, but a device that runs short of it answers slowly: the time one answer took decides how many rewrites are fine */
 const redoMax = ms => ms<=8000 ? 4 : ms<=20000 ? 2 : ms<=60000 ? 1 : 0;
 function nowLine(d){
@@ -933,7 +936,7 @@ async function askChar(extra){
     if(!reply) throw new Error("답장이 비어서 왔어. 한 번 더 보내줘.");
     /* one line = one bubble, delivered one at a time with typing dots in between */
     /* one line = one bubble; small models often write one long line, so long lines are also split after each sentence */
-    const parts = c.split ? reply.split(/\n+/).flatMap(l=>l.length>22 ? l.split(/(?<=[.!?。？！~…])\s+(?=\S)/) : [l]).map(x=>x.trim()).filter(Boolean) : [reply], g=gen;
+    const parts = c.split ? reply.split(/\n+/).flatMap(l=>l.length>22 ? l.split(/(?<=[.!?。？！~…])\s+(?=\S)/) : [l]).map(x=>x.trim()).filter(Boolean).reduce(joinFace,[]) : [reply], g=gen;
     const am=reply.match(ALB_RE), pick=am ? albumUI.list()[parseInt(am[1],10)-1] : null;
     let photo=null;
     if(pick){
