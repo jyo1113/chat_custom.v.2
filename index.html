@@ -156,6 +156,7 @@ form#composer{display:flex;gap:8px;align-items:flex-end;padding:10px 16px calc(1
       <option value="gguf:cherryDavid/HyperCLOVAX-SEED-Text-Instruct-1.5B-Q4_K_M-GGUF|hyperclovax-seed-text-instruct-1.5b-q4_k_m.gguf" data-model="네이버 HyperCLOVA X SEED 1.5B">가벼움 · 한국 모델 (약 1.1GB)</option>
       <option value="gguf:TaeyoungLeeJack/kanana-1.5-2.1b-instruct-2505-Q4_K_M-GGUF|kanana-1.5-2.1b-instruct-2505-q4_k_m.gguf" data-model="카카오 Kanana 1.5 2.1B">가볍고 한국어 자연스럽게 (약 1.5GB)</option>
       <option value="gguf:eunso/qwen3.5-2b-abl-chat-GGUF|Huihui-Qwen3.5-2B-abliterated.Q4_K_M.gguf" data-model="직접 학습 · Huihui Qwen3.5 2B abliterated">캐릭터 말투 학습 1차 · 가벼움 (약 1.3GB)</option>
+      <option value="gguf:mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF|Huihui-Qwen3.5-4B-abliterated.Q4_K_M.gguf" data-model="Huihui Qwen3.5 4B abliterated">학습 전 원본 · v2.1, v2.2의 바탕 (약 2.7GB)</option>
       <option value="gguf:eunso/qwen4b-v3-chat-GGUF|Huihui-Qwen3.5-4B-abliterated.Q4_K_M.gguf" data-model="직접 학습 3차 · Huihui Qwen3.5 4B abliterated">v2.1 chat · 캐릭터 8명 말투 학습 (약 2.7GB)</option>
       <option value="gguf:eunso/qwen4b-v4-chat-GGUF|qwen4b_v4.Q4_K_M.gguf" data-model="직접 학습 4차 · Huihui Qwen3.5 4B abliterated">v2.2 chat · 캐릭터 말투 학습 + 아무 설정 (약 2.7GB)</option>
     </select><button class="solid" id="loadBtn" type="button">불러오기</button></div>
@@ -311,6 +312,8 @@ const NO_GPU = "이 브라우저에선 WebGPU가 안 돼서 이 모델을 돌릴
 /* per-model settings, applied automatically when a model is picked.
    Sampling follows each maker's guidance where it exists; "note" is an extra rule for that model's known habits. */
 const MODEL_CFG = {
+  "gguf:mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF|Huihui-Qwen3.5-4B-abliterated.Q4_K_M.gguf": {temperature:0.4, top_p:0.85, repeat_penalty:1.05,
+    note:"한자, 중국어, 영어를 섞지 말고 한국어로만 써.", tip:"v2.1과 v2.2를 학습시키기 전의 바탕 모델이야. 비교하기 좋게 랜덤함과 반복 벌점을 v2.2와 똑같이 맞췄어."},
   "Qwen3.5-2B-q4f16_1-MLC": {temperature:0.7, top_p:0.8, presence_penalty:1.0,
     note:"한자, 중국어, 영어를 섞지 말고 한국어로만 써.", tip:"생각 모드는 끄고, 반복을 줄이는 설정을 켰어. 가끔 중국어가 섞이는 버릇이 있어서 막아뒀어."},
   "gemma-4-E2B-it-q4f16_1-MLC": {temperature:0.8, top_p:0.95, repetition_penalty:1.05, mergeSystem:true,
@@ -472,6 +475,8 @@ async function ensureEngine(){
   catch(err){ setLoad(err&&err.message==="ollama" ? OLLAMA_FAIL : "모델을 못 불러왔어. 메모리가 부족하면 더 가벼운 모델을 골라줘.", null); paintHeader(); throw err; }
   finally{ loading=null; }
 }
+/* the same file name can exist in two repos (v2.1 and its base model): compare both */
+const sameGguf = (url,sp) => String(url).endsWith("/"+sp.file) && String(url).includes("/"+sp.repo+"/");
 async function ggufCached(){
   try{ const W=await wl(); return (await new W.ModelManager().getModels()).filter(m=>m.size>0); }catch(e){ return []; }
 }
@@ -479,7 +484,7 @@ async function paintCached(){
   const gg=await ggufCached();
   for(const o of $("modelSel").options){
     const sp=spec(o.value); let has=false; if(sp.kind==="ollama") continue;
-    try{ has = sp.kind==="gguf" ? gg.some(m=>String(m.url).endsWith("/"+sp.file)) : await (await lib()).hasModelInCache(o.value); }catch(e){}
+    try{ has = sp.kind==="gguf" ? gg.some(m=>sameGguf(m.url,sp)) : await (await lib()).hasModelInCache(o.value); }catch(e){}
     o.textContent=o.textContent.replace(" · 받아둠","")+(has?" · 받아둠":"");
   }
 }
@@ -538,7 +543,7 @@ $("delModel").onclick=async()=>{
   try{
     if(engine && engineModel===id){ await engine.unload(); engine=null; engineModel=null; }
     if(sp.kind==="ollama"){ setLoad("Ollama 모델은 네 컴퓨터의 Ollama에 들어 있어서 여기서 지울 게 없어.", null); return; }
-    if(sp.kind==="gguf"){ for(const m of await ggufCached()) if(String(m.url).endsWith("/"+sp.file)) await m.remove(); }
+    if(sp.kind==="gguf"){ for(const m of await ggufCached()) if(sameGguf(m.url,sp)) await m.remove(); }
     else await (await lib()).deleteModelAllInfoInCache(id);
     setLoad(MODEL_NAME[id]+" 파일을 이 기기에서 지웠어. 다음에 쓰면 다시 받아.", null); paintCached();
   }catch(e){ setLoad("지우기가 안 됐어. 다시 눌러줘.", null); }
