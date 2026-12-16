@@ -50,6 +50,7 @@ v2.2를 써 보면서 나온 문제를 고치려고 만들었다.
 - 사이트가 보내는 시각 안내를 학습 때도 똑같이 넣는다 (`now_line.py`, index.html의 `nowLine()`과 같아야 함). 시간 얘기가 없는 예전 대화 730개에도 넣는다.
 - 리나짱 보드 이모티콘을 240여 종에서 쉬운 모양 13개로 통일했다 (`simple_faces.py`). 거의 한 번씩만 나와서 모델이 모양을 섞어 깨뜨렸다.
 - 학습: `v5_train.py` (4차와 같은 설정).
+- 짧게: `python quick_data.py v5_train.jsonl v5_quick.jsonl`로 뽑은 2,000개만 v2.2 LoRA에 이어서 한 번 배운다 (`v5_train.py --init-lora`).
 
 ## 시간
 - 학습: Colab 무료 T4로 30분~1시간.

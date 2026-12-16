@@ -9,9 +9,12 @@
     python v5_train.py --data v5_train.jsonl --hf-repo 아이디/qwen4b-v5-chat-GGUF
     python v5_train.py --data v5_train.jsonl --gguf-dir out_gguf     # 올리지 않고 서버에 GGUF 파일로 저장
 
+v2.2에 이어서 짧게 (새 대화 위주 2,000개를 한 번, quick_data.py 참고):
+    python v5_train.py --data v5_quick.jsonl --init-lora lora_v4_final --epochs 1 --lr 1e-4 --ckpt ckpt_v5_quick --gguf-dir out_gguf
+
 중간 저장: --ckpt 폴더(기본 ckpt_v5)에 50스텝마다 저장해. 끊기면 같은 명령을 다시 실행하면 이어서 해.
 """
-import argparse, glob, json, os
+import argparse, glob, json, os, shutil
 
 BASE_CHOICES = {
     "qwen2b":  "huihui-ai/Huihui-Qwen3.5-2B-abliterated",
@@ -21,10 +24,27 @@ BASE_CHOICES = {
     "kanana":  "kakaocorp/kanana-1.5-2.1b-instruct-2505",
 }
 
+def load_lora(model, path):
+    """저장된 LoRA 값을 모델에 그대로 옮긴다. 하나라도 안 맞으면 학습하지 않고 멈춘다."""
+    import torch
+    from safetensors.torch import load_file
+    saved = load_file(path)
+    slots = {n.replace(".default.", "."): p for n, p in model.named_parameters() if ".lora_A." in n or ".lora_B." in n}
+    bad = set(saved) ^ set(slots) or {k for k in saved if saved[k].shape != slots[k].shape}
+    if bad:
+        raise SystemExit(f"LoRA가 모델과 안 맞아 ({len(bad)}개, 예: {sorted(bad)[0]}). 이 글자를 그대로 알려줘.")
+    with torch.no_grad():
+        for k, p in slots.items():
+            p.copy_(saved[k].to(p.device, p.dtype))
+    print("이어서 배울 LoRA를 불러왔어:", len(saved), "개 모두 맞음")
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", default="v5_train.jsonl", help="학습 파일 (한 줄에 {\"messages\": [...]})")
     ap.add_argument("--pick", default="qwen4b", choices=list(BASE_CHOICES))
+    ap.add_argument("--base", default="", help="바탕 모델을 받아 둔 폴더 (비우면 Hugging Face에서 받음)")
+    ap.add_argument("--init-lora", default="", help="이어서 배울 LoRA 폴더 (adapter_model.safetensors가 있는 곳)")
+    ap.add_argument("--lr", type=float, default=2e-4)
     ap.add_argument("--epochs", type=float, default=2)
     ap.add_argument("--lora-r", type=int, default=32)
     ap.add_argument("--max-len", type=int, default=2048)
@@ -44,14 +64,18 @@ def main():
     from trl import SFTTrainer, SFTConfig
 
     rows = [json.loads(l) for l in open(a.data, encoding="utf-8") if l.strip()]
-    print("학습 대화:", len(rows), "개 / 바탕 모델:", BASE_CHOICES[a.pick])
+    base = a.base or BASE_CHOICES[a.pick]
+    print("학습 대화:", len(rows), "개 / 바탕 모델:", base)
 
-    model, tokenizer = FastModel.from_pretrained(BASE_CHOICES[a.pick], max_seq_length=a.max_len, load_in_4bit=True)
+    model, tokenizer = FastModel.from_pretrained(base, max_seq_length=a.max_len, load_in_4bit=True)
     tok = getattr(tokenizer, "tokenizer", tokenizer)   # 사진 처리기가 붙어 있으면 글자용 토크나이저만
     model = FastModel.get_peft_model(
         model, finetune_vision_layers=False, finetune_language_layers=True,
         finetune_attention_modules=True, finetune_mlp_modules=True,
         r=a.lora_r, lora_alpha=a.lora_r, lora_dropout=0, bias="none", random_state=3407)
+
+    if a.init_lora:
+        load_lora(model, os.path.join(a.init_lora, "adapter_model.safetensors"))
 
     # 사용자/캐릭터 구분 표시를 찾아서 캐릭터 답장만 배우게 해
     probe = tok.apply_chat_template(
@@ -71,7 +95,7 @@ def main():
         model=model, processing_class=tok, train_dataset=ds,
         args=SFTConfig(dataset_text_field="text", max_length=a.max_len,
             per_device_train_batch_size=a.batch, gradient_accumulation_steps=a.grad_accum,
-            num_train_epochs=a.epochs, learning_rate=2e-4, warmup_ratio=0.05,
+            num_train_epochs=a.epochs, learning_rate=a.lr, warmup_ratio=0.05,
             lr_scheduler_type="linear", optim="adamw_8bit", weight_decay=0.01,
             logging_steps=10, seed=3407, output_dir=a.ckpt, report_to="none",
             save_strategy="steps", save_steps=a.save_steps, save_total_limit=2))
@@ -85,9 +109,18 @@ def main():
     print("이어서 학습:" if saved else "처음부터 학습", saved[-1] if saved else "")
     trainer.train(resume_from_checkpoint=saved[-1] if saved else None)
 
+    model.save_pretrained("lora_v5_final")   # 아래 변환이 실패해도 학습 결과는 남게
+    print("LoRA 저장: lora_v5_final")
+
     if a.gguf_dir:
         model.save_pretrained_gguf(a.gguf_dir, tokenizer, quantization_method="q4_k_m")
-        print("GGUF 저장:", a.gguf_dir)
+        found = [p for d in (a.gguf_dir, a.gguf_dir + "_gguf") for p in glob.glob(os.path.join(d, "**", "*.gguf"), recursive=True)
+                 if "q4_k_m" in os.path.basename(p).lower() and "mmproj" not in p.lower()]
+        if found:
+            shutil.move(max(found, key=os.path.getmtime), "qwen4b_v5.Q4_K_M.gguf")
+            print("\n끝! 이 파일 하나만 받으면 돼:", os.path.abspath("qwen4b_v5.Q4_K_M.gguf"))
+        else:
+            print("GGUF 저장:", a.gguf_dir, "근처에서 Q4_K_M.gguf를 찾아줘")
     if a.hf_repo:
         token = os.environ.get("HF_TOKEN")
         if not token:
