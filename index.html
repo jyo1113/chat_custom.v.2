@@ -201,7 +201,7 @@ form#composer{display:flex;gap:8px;align-items:flex-end;padding:10px 16px calc(1
           <input type="file" id="ePfpFile" accept="image/*" hidden></div></div>
       <div class="sec">캐릭터 설정 · 전부 비워도 돼. 비운 칸은 캐릭터가 어울리게 알아서 정해.</div>
       <div class="field"><label for="eName">이름 <span class="hint">비우면 국적·성별에 맞는 이름이 랜덤으로 들어가</span> <button class="ghost" id="eReroll" type="button" style="padding:2px 9px;font-size:12px">다른 이름 뽑기</button></label><input type="text" id="eName" maxlength="40" placeholder="예: 서아"></div>
-      <div class="field"><label for="eAge">나이 <span class="hint">숫자도, 소년·청년·중년 같은 말도 돼</span></label><input type="text" id="eAge" maxlength="30" list="ageList" placeholder="예: 20살, 청년"></div>
+      <div class="field"><label for="eAge">나이 <span class="hint">제한 없어. 숫자도, 2000살 넘음, 불명 같은 말도 돼</span></label><input type="text" id="eAge" maxlength="60" list="ageList" placeholder="예: 20살, 청년, 2000살"></div>
       <div class="field"><label for="eGender">성별</label><input type="text" id="eGender" maxlength="30" list="genderList" placeholder="예: 여자"></div>
       <div class="field"><label for="eNation">국적</label><input type="text" id="eNation" maxlength="30" list="nationList" placeholder="예: 한국, 일본"></div>
       <datalist id="nationList"><option value="한국"><option value="일본"><option value="중국"><option value="미국"><option value="영국"><option value="프랑스"><option value="독일"><option value="이탈리아"><option value="캐나다"><option value="호주"><option value="스페인"><option value="러시아"></datalist>
@@ -236,6 +236,7 @@ form#composer{display:flex;gap:8px;align-items:flex-end;padding:10px 16px calc(1
   </section>
 </div>
 
+<script src="cropper.js"></script>
 <script src="album.js"></script>
 <script>
 {
@@ -266,7 +267,7 @@ function clean(x, keepId){
     id: keepId && typeof x.id==="string" ? x.id : uid(),
     name: s(x.name||DEF.name,40), status: s(x.status,60),
     avatar: typeof x.avatar==="string" && x.avatar.startsWith("data:image/") ? x.avatar : null,
-    age: s(x.age,30), gender: s(x.gender,30), nation: s(x.nation,30), persona: s(x.persona,6000), example: s(x.example,1000), must: s(x.must,6000),
+    age: s(x.age,60), gender: s(x.gender,30), nation: s(x.nation,30), persona: s(x.persona,6000), example: s(x.example,1000), must: s(x.must,6000),
     prompt: s(x.prompt,40000), greeting: s(x.greeting,2000), userName: s(x.userName,40),
     model: MODELS.includes(x.model) ? x.model : DEF.model,
     color: /^#[0-9a-f]{6}$/i.test(x.color||"") ? x.color : DEF.color,
@@ -769,11 +770,12 @@ $("ePfpPick").onclick=()=>$("ePfpFile").click();
 $("ePfpReset").onclick=()=>{ draft.avatar=null; paintPreview(); };
 $("ePfpFile").onchange=e=>{
   const f=e.target.files&&e.target.files[0]; e.target.value=""; if(!f) return;
+  /* let the person choose the part of the picture that becomes the round profile photo */
   const r=new FileReader();
-  r.onload=()=>{ const img=new Image(); img.onload=()=>{
-    const S=256, c=document.createElement("canvas"); c.width=c.height=S; const s=Math.min(img.width,img.height);
-    c.getContext("2d").drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,S,S);
-    draft.avatar=c.toDataURL("image/jpeg",0.85); paintPreview(); }; img.src=r.result; };
+  r.onload=async()=>{
+    try{ const out=await ImageCropper.open(r.result,{title:"프로필 사진 자르기", round:true, out:256}); if(out){ draft.avatar=out; paintPreview(); } }
+    catch(err){ alert("이 사진은 열 수 없어. 다른 사진을 골라줘."); }
+  };
   r.readAsDataURL(f);
 };
 

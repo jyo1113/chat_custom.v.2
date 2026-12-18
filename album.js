@@ -108,14 +108,24 @@ function mount(o){
         if(!d.dataset.arm){ d.dataset.arm = "1"; d.textContent = "정말?"; setTimeout(()=>{ delete d.dataset.arm; d.textContent = "지우기"; }, 3000); return; }
         all = all.filter(x => x.id!==p.id); hashes.delete(p.id); dbDel(p.id).catch(()=>{}); changed();
       };
-      r2.append(d); it.append(im, inp, r2); grid.append(it);
+      const ed = btn("편집", "");
+      ed.title = "자르기·크기 바꾸기";
+      ed.onclick = async () => {
+        if(!window.ImageCropper) return;
+        try{
+          const img = await ImageCropper.open(p.img, {title:"사진 자르기·크기"});
+          if(!img) return;
+          p.img = img; hashes.delete(p.id); await dbPut(p); changed(); say((i+1)+"번 사진을 바꿨어.");
+        }catch(e){ say("이 사진은 편집할 수 없어."); }
+      };
+      r2.append(ed, d); it.append(im, inp, r2); grid.append(it);
     });
     bAdd.disabled = L.length >= MAX;
   }
   /* add one image (file or blob); returns the photo, "dup", "full" or null */
-  async function addOne(blob, name, cap){
+  async function addOne(blob, name, cap, ready){
     if(list().length >= MAX) return "full";
-    const img = await shrink(blob), h = await hash(img);
+    const img = ready || await shrink(blob), h = await hash(img);
     for(const q of list()) if(same(h, await hashOf(q))) return "dup";
     const p = {id:uid(), owner, img, cap:String(cap||"").slice(0,120), name:String(name||"").slice(0,120), t:Date.now()+all.length};
     await dbPut(p); hashes.set(p.id, h); all.push(p); return p;
@@ -124,7 +134,7 @@ function mount(o){
     let added = [], dup = 0, full = false;
     for(const e of entries){
       try{
-        const r = await addOne(e.blob, e.name, e.cap);
+        const r = await addOne(e.blob, e.name, e.cap, e.img);
         if(r==="dup") dup++; else if(r==="full"){ full = true; break; } else if(r) added.push(r);
         if(added.length % 4 === 1) paint();
       }catch(err){ if(err && err.name==="QuotaExceededError"){ say("이 기기 저장 공간이 꽉 찼어."); break; } }
@@ -134,7 +144,17 @@ function mount(o){
   }
 
   bAdd.onclick = () => fAdd.click();
-  fAdd.onchange = () => { const fs = [...(fAdd.files||[])]; fAdd.value = ""; addMany(fs.filter(f=>/^image\//.test(f.type)).map(f=>({blob:f, name:f.name, cap:""}))); };
+  bAdd.title = "한 장을 고르면 먼저 자르고 크기를 정할 수 있어. 여러 장은 넣은 뒤 '편집'으로 바꿔";
+  /* one photo: crop and size it first; several: add them as they are, each can be edited later */
+  fAdd.onchange = async () => {
+    const fs = [...(fAdd.files||[])].filter(f=>/^image\//.test(f.type)); fAdd.value = "";
+    if(fs.length !== 1 || !window.ImageCropper) return addMany(fs.map(f=>({blob:f, name:f.name, cap:""})));
+    try{
+      const url = await new Promise((res,rej)=>{ const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(fs[0]); });
+      const img = await ImageCropper.open(url, {title:"사진 자르기·크기"});
+      if(img) addMany([{img, name:fs[0].name, cap:""}]);
+    }catch(e){ say("이 사진은 열 수 없어."); }
+  };
   bExp.onclick = async () => {
     const L = list(); if(!L.length) return say("앨범이 비어 있어.");
     bExp.disabled = true; bExp.textContent = "묶는 중…";
