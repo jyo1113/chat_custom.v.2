@@ -141,12 +141,6 @@ form#composer{display:flex;gap:8px;align-items:flex-end;padding:10px 16px calc(1
       <input type="file" id="importFile" accept="application/json,.json" hidden>
     </div>
     <span>채팅방마다 캐릭터 설정, 대화, 앨범이 따로 저장돼. "수정"으로 언제든 설정을 바꿀 수 있어. 다른 기기로 옮길 땐 내보내기 파일을 가져오면 돼.</span>
-    <div class="rowp" style="margin-top:4px"><b>구글 드라이브 연동</b>
-      <button class="ghost" id="drvOn" type="button">구글로 로그인</button>
-      <button class="ghost" id="drvNow" type="button" hidden>지금 동기화</button>
-      <button class="ghost" id="drvOff" type="button" hidden>연결 끊기</button></div>
-    <span id="drvState"></span>
-    <span>캐릭터, 프사, 대화가 내 구글 드라이브의 이 사이트 전용 숨김 폴더에 저장돼서, 같은 계정으로 로그인한 기기끼리 똑같이 맞춰져. 다른 드라이브 파일은 보지도 건드리지도 않아. 앨범 사진은 기기마다 따로야.</span>
   </div>
 
   <div class="panel" id="setPanel" hidden>
@@ -241,7 +235,6 @@ form#composer{display:flex;gap:8px;align-items:flex-end;padding:10px 16px calc(1
 </div>
 
 <script src="album.js"></script>
-<script src="drive.js"></script>
 <script>
 {
 const MODELS = ["claude-haiku-5-5","claude-sonnet-5-5","claude-opus-5-5"];
@@ -258,8 +251,8 @@ const CHAT_RULE = `[채팅 상황] 지금 이 대화는 메신저 채팅이야. 
 const $ = id => document.getElementById(id);
 const store = {
   get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v);}catch(e){ return d; } },
-  set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); DriveSync.touch(k); return true;}catch(e){ return false; } },
-  del(k){ try{ localStorage.removeItem(k); DriveSync.touch(k);}catch(e){} }
+  set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); return true;}catch(e){ return false; } },
+  del(k){ try{ localStorage.removeItem(k);}catch(e){} }
 };
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 
@@ -1033,26 +1026,6 @@ function maybeSpeakFirst(){
   const clock = new Date().toLocaleString("ko-KR",{month:"long",day:"numeric",weekday:"short",hour:"numeric",minute:"2-digit"});
   askChar("(상황 메모, 캐릭터에게만 보임: 마지막 대화 후 약 "+gap+"이 지났고, 지금은 "+clock+"이야. 상대가 방금 채팅방을 열었어. 먼저 보내고 싶은 말을 짧게 보내. 이 메모는 언급하지 마.)");
 }
-
-/* ---------- Google Drive sync (drive.js) ---------- */
-/* the OAuth client of this site (Google Cloud → Google Auth Platform → Clients); not a secret */
-const GDRIVE_CLIENT_ID = "165819178354-f1j6a25h0d623le7fqmjkbiemo2lnv1n.apps.googleusercontent.com";
-function paintDrive(){ const on=DriveSync.linked(); $("drvOn").hidden=on; $("drvNow").hidden=$("drvOff").hidden=!on; }
-$("drvOn").onclick=()=>DriveSync.connect();
-$("drvNow").onclick=()=>DriveSync.syncNow();
-$("drvOff").onclick=()=>{ DriveSync.disconnect(); paintDrive(); };
-DriveSync.mount({
-  clientId: GDRIVE_CLIENT_ID,
-  status: t=>{ $("drvState").textContent=t; paintDrive(); },
-  /* never swap the chat under a reply that is being written or waiting to be sent */
-  canApply: ()=>!busy && !replyPending,
-  applied: ()=>{
-    chars=(store.get("cl.chars",[])||[]).map(c=>clean(c,true));
-    if(!cur()){ curId=chars.length ? chars[0].id : null; if(curId) store.set("cl.cur",curId); else store.del("cl.cur"); albumUI.setOwner(curId); }
-    loadTurns(); paintHeader(); render();
-    if(!$("listPanel").hidden) paintList();
-  }
-});
 
 /* ---------- start ---------- */
 if(!cur() && chars.length){ curId=chars[0].id; store.set("cl.cur",curId); }
