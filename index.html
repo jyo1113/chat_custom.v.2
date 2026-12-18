@@ -444,7 +444,7 @@ async function ensureEngine(){
   if(sp.kind==="webllm" && !navigator.gpu) throw new Error("nogpu");
   $("setPanel").hidden=false;
   loading=(async()=>{
-    if(engine){ try{ await engine.unload(); }catch(e){} engine=null; engineModel=null; }
+    if(engine){ const old=engine; engine=null; engineModel=null; await Promise.race([Promise.resolve().then(()=>old.unload()).catch(()=>{}), sleep(3000)]); }
     setLoad("모델 준비 중…", 0);
     if(sp.kind==="webllm"){
       const w=await lib();
@@ -840,6 +840,10 @@ function systemPrompt(c){
   s += "\n\n[답장하기 전에 꼭 확인]\n- "+last.join("\n- ");
   return s;
 }
+/* did the answer leave a question out? A question counts as answered when the answer shares a two-letter piece of a word with it */
+const isAsk = t => /[?？]\s*$|(뭐|왜|어디|언제|누구|어떻게|몇)|(니|냐|나요|까|래|지)\s*$/.test(t.trim());
+const bits = t => new Set((t.match(/[가-힣]{2,}/g)||[]).flatMap(w=>[...Array(w.length-1)].map((_,i)=>w.slice(i,i+2))));
+const missed = (qs, ans) => { const a=bits(ans); return qs.filter(q=>![...bits(q)].some(b=>a.has(b))).length; };
 function apiMessages(list, extra){
   const out=[];
   list.slice(-20).forEach(m=>{
@@ -924,6 +928,12 @@ async function askChar(extra){
       const t2=tidyReply(await ask(sys+"\n\n[경고] 방금 전에 했던 말을 그대로 또 했어. 이미 한 문장은 다시 쓰지 말고 새로운 말로 답해. 같은 걸 또 물어보면 '아까 말했잖아'처럼 받거나 다른 얘기를 덧붙여.", true), c, lastUserText, past);
       if(t2.text && (!t2.bad || !t1.text) && t2.rep<=t1.rep && t2.assist<=t1.assist) t1=t2;
     }
+    /* several messages in a row: a question the answer never touches (no shared word) was skipped; write once more and keep the answer that covers more */
+    const qs=burst>1 ? turns.slice(-burst).map(m=>m.content).filter(isAsk) : [];
+    if(qs.length && t1.text && missed(qs,t1.text) && again1()){
+      const t2=tidyReply(await ask(sys, true), c, lastUserText, past);
+      if(t2.text && !t2.bad && missed(qs,t2.text) < missed(qs,t1.text)) t1=t2;
+    }
     let reply=t1.text;
     /* small models drift out of the speech level they were given: check it, and ask once more if it slipped */
     const want=speechWant(c);
@@ -962,7 +972,8 @@ async function askChar(extra){
     if(typing) typing.remove();
     const mine=err && err.mine;
     /* the model itself broke (wllama says "abort" when it runs out of memory): throw it away, the next answer loads it again from this device */
-    if(!mine && engine){ const e=engine; engine=null; engineModel=null; try{ await e.unload(); }catch(_){} }
+    /* not awaited: a model that crashed may never answer the unload call, and the chat must not stay "busy" forever */
+    if(!mine && engine){ const e=engine; engine=null; engineModel=null; Promise.resolve().then(()=>e.unload()).catch(()=>{}); }
     if(curId===cid) note(mine ? err.message : "답장을 쓰다가 모델이 멈췄어. 위의 '재생성'을 누르면 모델을 다시 켜서 같은 자리에서 이어서 써줘.");
   }finally{
     busy=false; $("sendBtn").disabled=false; paintHeader();
@@ -998,7 +1009,7 @@ $("sendBtn").addEventListener("touchend",e=>{ e.preventDefault(); if(!$("sendBtn
 /* write the last answer again: after an error it answers the waiting message; otherwise the bubbles after the last message are replaced */
 $("regenBtn").onclick=()=>{
   const c=cur(); if(!c) return;
-  if(busy) return note("지금 답장을 쓰는 중이야. 끝나면 눌러줘.");
+  if(busy) return note("지금 답장을 쓰는 중이야. 끝나면 눌러줘. 계속 이 말이 나오면 새로고침한 다음 다시 눌러줘.");
   clearTimeout(replyTimer); replyTimer=null; replyPending=false; queued=false;
   let k=turns.length; while(k>0 && turns[k-1].role==="assistant") k--;
   if(k===0) return note("다시 쓸 답장이 없어. 먼저 메시지를 보내줘.");
