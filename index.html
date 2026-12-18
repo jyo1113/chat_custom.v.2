@@ -462,6 +462,8 @@ async function ensureEngine(){
       if(!ping || !ping.ok) throw new Error("ollama");
       engine={unload:async()=>{}, chat:async req=>{
         const body={model:sp.model, messages:req.messages, temperature:req.temperature, top_p:req.top_p, max_tokens:req.max_tokens, stop:END_MARKS.slice(0,4), stream:false};
+        /* Qwen-style models in Ollama think first by default: slow, and the answer can come back empty. Our models never learned to think */
+        if(cfgOf(id).ft || /qwen|deepseek|gpt-oss|magistral|think/i.test(sp.model)) body.reasoning_effort="none";
         const r=await fetch(base+"/v1/chat/completions",{method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify(body)});
         if(!r.ok) throw new Error("ollama");
         return await r.json();
