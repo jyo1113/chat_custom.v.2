@@ -886,9 +886,11 @@ async function askChar(extra){
   let typing=null;
   try{
     let eng;
+    /* loading a model takes a while (after a refresh, or after it stopped): show the dots and say so, instead of nothing */
+    if(!(engine && engineModel===modelId())){ $("status").textContent="모델 불러오는 중…"; if(curId===cid) typing=typingRow(c); }
     try{ eng=await ensureEngine(); }
     catch(err){ throw Object.assign(new Error(err&&err.message==="nogpu" ? NO_GPU : "모델을 못 불러왔어. 메모리가 부족하면 위쪽 '모델'에서 더 가벼운 걸 골라줘."),{mine:true}); }
-    $("status").textContent="입력 중…"; typing=typingRow(c);
+    $("status").textContent="입력 중…"; if(!typing && curId===cid) typing=typingRow(c);
     let sys=systemPrompt(c);
     /* by the hour, not the minute: the start of the prompt stays the same, so the browser does not reread the whole chat each time */
     if(!extra && cfgOf(engineModel).ft) sys += "\n\n"+nowLine(new Date());
@@ -1017,7 +1019,7 @@ $("sendBtn").addEventListener("touchend",e=>{ e.preventDefault(); if(!$("sendBtn
 /* write the last answer again: after an error it answers the waiting message; otherwise the bubbles after the last message are replaced */
 $("regenBtn").onclick=()=>{
   const c=cur(); if(!c) return;
-  if(busy) return note("지금 답장을 쓰는 중이야. 끝나면 눌러줘. 계속 이 말이 나오면 새로고침한 다음 다시 눌러줘.");
+  if(busy) return note(loading ? "지금 모델을 불러오는 중이야. 다 불러오면 답장이 와." : "지금 답장을 쓰는 중이야. 끝나면 눌러줘. 계속 이 말이 나오면 새로고침한 다음 다시 눌러줘.");
   clearTimeout(replyTimer); replyTimer=null; replyPending=false; queued=false;
   let k=turns.length; while(k>0 && turns[k-1].role==="assistant") k--;
   if(k===0) return note("다시 쓸 답장이 없어. 먼저 메시지를 보내줘.");
