@@ -844,11 +844,19 @@ function systemPrompt(c){
 const isAsk = t => /[?？]\s*$|(뭐|왜|어디|언제|누구|어떻게|몇)|(니|냐|나요|까|래|지)\s*$/.test(t.trim());
 const bits = t => new Set((t.match(/[가-힣]{2,}/g)||[]).flatMap(w=>[...Array(w.length-1)].map((_,i)=>w.slice(i,i+2))));
 const missed = (qs, ans) => { const a=bits(ans); return qs.filter(q=>![...bits(q)].some(b=>a.has(b))).length; };
+/* a message that stops where a sentence cannot end: a joining ending (~면, ~는데, ~고), a particle (~는, ~를, ~한테) or a word like 근데, 이렇게 */
+const cutOff = t => {
+  const w=(t.trim().split(/\s+/).pop()||"");
+  if(/[.!?？~…ㅋㅎㅠㅜ)\]]$|^[ㄱ-ㅎ]+$/.test(w) || /[\u{1F300}-\u{1FAFF}\u2600-\u27BF]$/u.test(w)) return false;
+  if(/^(근데|그런데|그래서|그리고|그럼|그러면|그니까|아니|혹시|만약|이렇게|저렇게|그렇게|진짜|완전|너무|막|좀|약간|되게|엄청|일단|근까)$/.test(w)) return true;
+  return w.length>=2 && /(면|는데|은데|던데|인데|니까|면서|지만|거나|든지|도록|려고|러|고|서|은|는|을|를|에|에서|으로|로|랑|이랑|하고|한테|께|보다|처럼|부터|까지|의|와|과|도|만)$/.test(w);
+};
 function apiMessages(list, extra){
   const out=[];
   list.slice(-20).forEach(m=>{
     const role=m.role==="user"?"user":"assistant";
-    if(out.length && out[out.length-1].role===role) out[out.length-1].content += "\n"+m.content;
+    /* the person's messages in a row: a message cut off mid-sentence ("근데 내가 이렇게" + "따로 보내면") is read as one sentence */
+    if(out.length && out[out.length-1].role===role) out[out.length-1].content += (role==="user" && cutOff(out[out.length-1].content) ? " " : "\n")+m.content;
     else out.push({role, content:m.content});
   });
   while(out.length && out[0].role!=="user") out.shift();
@@ -929,7 +937,7 @@ async function askChar(extra){
       if(t2.text && (!t2.bad || !t1.text) && t2.rep<=t1.rep && t2.assist<=t1.assist) t1=t2;
     }
     /* several messages in a row: a question the answer never touches (no shared word) was skipped; write once more and keep the answer that covers more */
-    const qs=burst>1 ? turns.slice(-burst).map(m=>m.content).filter(isAsk) : [];
+    const qs=burst>1 ? msgs[msgs.length-1].content.split("\n").filter(isAsk) : [];
     if(qs.length && t1.text && missed(qs,t1.text) && again1()){
       const t2=tidyReply(await ask(sys, true), c, lastUserText, past);
       if(t2.text && !t2.bad && missed(qs,t2.text) < missed(qs,t1.text)) t1=t2;
