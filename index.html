@@ -227,6 +227,7 @@ form#composer{display:flex;gap:8px;align-items:flex-end;padding:10px 16px calc(1
       </div>
       <div class="foot">
         <button class="ghost" id="eDup" type="button">복제</button>
+        <button class="ghost" id="eShare" type="button">공유 링크 복사</button>
         <button class="ghost" id="eExport" type="button">이 캐릭터 내보내기</button>
         <button class="ghost danger" id="eDel" type="button">삭제</button>
       </div>
@@ -657,7 +658,7 @@ function openEditor(id){
   $("eStatus").value=draft.status; $("ePrompt").value=draft.prompt; $("eGreeting").value=draft.greeting;
   $("eUser").value=draft.userName;
   $("eSplit").checked=draft.split; $("eFirst").checked=draft.speakFirst;
-  $("eDup").hidden=$("eExport").hidden=$("eDel").hidden=draftIsNew;
+  $("eDup").hidden=$("eShare").hidden=$("eExport").hidden=$("eDel").hidden=draftIsNew;
   resetDel(); paintSwatches(); refreshName(); paintPreview();
   $("editor").hidden=false; $("editor").querySelector(".body").scrollTop=0; $("eName").focus();
 }
@@ -716,6 +717,45 @@ $("eSave").onclick=()=>{
 };
 $("eDup").onclick=()=>{ const c=clean({...readDraft(), name:readDraft().name+" (복사본)"},false); chars.push(c); saveChars(); $("editor").hidden=true; switchTo(c.id); openEditor(c.id); };
 $("eExport").onclick=()=>download("character.json",{characters:[strip(readDraft())]});
+
+/* ---------- share link: the character sheet packed into the link itself (after #), so no server is involved ---------- */
+async function pack(obj){
+  const z=new Blob([JSON.stringify(obj)]).stream().pipeThrough(new CompressionStream("deflate-raw"));
+  const b=new Uint8Array(await new Response(z).arrayBuffer()); let s="";
+  for(let i=0;i<b.length;i+=0x8000) s+=String.fromCharCode(...b.subarray(i,i+0x8000));
+  return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+}
+async function unpack(text){
+  const s=atob(text.replace(/-/g,"+").replace(/_/g,"/")), b=Uint8Array.from(s,ch=>ch.charCodeAt(0));
+  return JSON.parse(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text());
+}
+/* a small copy of the profile picture keeps the link short enough for a messenger */
+function smallPfp(src){
+  return new Promise(res=>{ if(!src) return res(null);
+    const img=new Image(); img.onload=()=>{ const S=96, c=document.createElement("canvas"); c.width=c.height=S;
+      c.getContext("2d").drawImage(img,0,0,S,S); res(c.toDataURL("image/jpeg",0.7)); }; img.onerror=()=>res(null); img.src=src; });
+}
+$("eShare").onclick=async()=>{
+  const b=$("eShare");
+  try{
+    const c=strip(readDraft()); delete c.userName;   /* what the character calls me stays mine */
+    c.avatar=await smallPfp(c.avatar);
+    const url=location.origin+location.pathname+"#c="+await pack({v:1, character:c});
+    try{ await navigator.clipboard.writeText(url); b.textContent="복사했어! 친구한테 보내줘"; }
+    catch(e){ prompt("이 링크를 복사해서 보내줘", url); }
+  }catch(e){ b.textContent="링크를 못 만들었어"; }
+  setTimeout(()=>{ b.textContent="공유 링크 복사"; }, 2500);
+};
+async function readShared(){
+  if(!location.hash.startsWith("#c=")) return;
+  const code=location.hash.slice(3);
+  history.replaceState(null, "", location.pathname+location.search);   /* a refresh must not ask again */
+  let x; try{ x=(await unpack(code)).character; }catch(e){ return note("공유 링크가 깨져 있어. 링크를 끝까지 다 복사했는지 확인해줘."); }
+  if(!x || typeof x!=="object") return note("공유 링크 안에 캐릭터가 없어.");
+  const c=clean(x,false);
+  if(!confirm("공유받은 캐릭터 '"+c.name+"'를 추가할까?")) return;
+  chars.push(c); saveChars(); switchTo(c.id); note("'"+c.name+"' 채팅방을 만들었어.");
+}
 function resetDel(){ const b=$("eDel"); delete b.dataset.arm; b.textContent="삭제"; }
 $("eDel").onclick=()=>{
   const b=$("eDel");
@@ -1065,6 +1105,7 @@ loadTurns(); paintHeader(); render();
 if(!chars.length) openEditor(null);
 if(!navigator.gpu && spec(modelId()).kind==="webllm") note(NO_GPU);
 setTimeout(maybeSpeakFirst, 800);
+readShared();
 }
 </script>
 </body>
