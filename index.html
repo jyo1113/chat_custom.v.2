@@ -930,6 +930,47 @@ function timeClash(msgs, answer){
   return null;
 }
 const sayTime = m => { const h=Math.floor(m/60)||12, n=m%60; return ["","한","두","세","네","다섯","여섯","일곱","여덟","아홉","열","열한","열두"][h]+" 시"+(n===30?" 반":n?" "+n+"분":""); };
+/* days in a line, as real dates counted from when the line was sent ("내일" sent yesterday is today) */
+const WD="일월화수목금토";
+function lineDays(line, sent){
+  const base=new Date(sent); base.setHours(12,0,0,0);
+  const at=n=>{ const d=new Date(base); d.setDate(d.getDate()+n); return d.toDateString(); }, out=[];
+  if(/오늘|이따가?|오늘밤/.test(line)) out.push(at(0));
+  if(/내일|낼/.test(line)) out.push(at(1));
+  if(/모레/.test(line)) out.push(at(2));
+  for(const m of line.matchAll(/(다음\s*주|담주|이번\s*주)?\s*([일월화수목금토])요일/g)){
+    let k=(WD.indexOf(m[2])-base.getDay()+7)%7; if(m[1] && /다음|담/.test(m[1])) k+=7; out.push(at(k));
+  }
+  for(const m of line.matchAll(/(?:(\d{1,2})\s*월\s*)?(\d{1,2})\s*일(?![찍요단])/g)){
+    const d=new Date(base); if(m[1]) d.setMonth(+m[1]-1); d.setDate(+m[2]); if(d<base && !m[1]) d.setMonth(d.getMonth()+1); out.push(d.toDateString());
+  }
+  return out;
+}
+const PLAN_VERB=/만나|보자|보는|보기로|갈게|올게|와줘|올래|하자|할까|하기로|기다릴게|약속|게임|놀자|같이/;
+/* the dates a plan talks about: only lines that also have a clock time or a plan word, so "오늘 피곤해" is not a plan */
+const planDays = (text, sent) => text.split(/\n+/).filter(l=>clockTimes(l).length || PLAN_VERB.test(l)).flatMap(l=>lineDays(l, sent));
+/* the answer puts the plan on another day than the one the chat settled on last */
+function dayClash(list, answer){
+  const mine=planDays(answer, Date.now()); if(!mine.length || /[?？]|말고|대신|바꿔|바꾸|어때/.test(answer)) return null;
+  for(let i=list.length-1;i>=0;i--){ const ds=planDays(list[i].content, list[i].t||Date.now()); if(ds.length){ const last=ds[ds.length-1]; return mine.includes(last) ? null : last; } }
+  return null;
+}
+const sayDay = ds => { const d=new Date(ds), t=new Date(); t.setHours(12,0,0,0); const k=Math.round((d-t)/864e5);
+  return (k===0?"오늘 ":k===1?"내일 ":k===2?"모레 ":"")+"("+(d.getMonth()+1)+"월 "+d.getDate()+"일 "+WD[d.getDay()]+"요일)"; };
+/* the person said a different day or meeting time than the one already agreed, and is not asking to change it ("응? 내일 아니었어?") */
+const CHANGE_RE=/말고|대신|바꿔|바꾸|바꿀|어때|할까|하자|로 하자|미루|당기/;
+function personSlip(list, burst){
+  const said=list.slice(list.length-burst), before=list.slice(0, list.length-burst);
+  const text=said.map(m=>m.content).join("\n"); if(CHANGE_RE.test(text)) return "";
+  const sent=said.length ? said[said.length-1].t||Date.now() : Date.now();
+  const days=planDays(text, sent);
+  if(days.length) for(let i=before.length-1;i>=0;i--){ const ds=planDays(before[i].content, before[i].t||Date.now()); if(ds.length){ const last=ds[ds.length-1];
+    if(!days.includes(last)) return "상대가 방금 약속 날을 "+sayDay(days[0]).replace(/ \(.*$/,"")+"(으)로 말했는데, 앞에서 정한 날은 "+sayDay(last)+"이야."; break; } }
+  const times=text.split(/\n+/).filter(l=>PLAN_VERB.test(l)).flatMap(clockTimes);
+  if(times.length) for(let i=before.length-1;i>=0;i--){ const ts=clockTimes(before[i].content); if(ts.length){ const last=ts[ts.length-1];
+    if(!times.includes(last)) return "상대가 방금 약속 시간을 "+sayTime(times[0])+"(으)로 말했는데, 앞에서 정한 시간은 "+sayTime(last)+"이야."; break; } }
+  return "";
+}
 /* an answer that talks about a plan: a clock time, a day, meeting, coming or going */
 const PLAN_RE=/\d\s*시|[한두세네]\s?시|다섯\s?시|여섯\s?시|일곱\s?시|여덟\s?시|아홉\s?시|열\s?(한|두)?\s?시|내일|모레|주말|약속|만나|보자|갈게|와줘|올래|기다릴게|앞에서/;
 /* ask the model, as a checker, whether its answer disagrees with the chat; returns the reason, or "" when it is fine */
@@ -995,6 +1036,9 @@ async function askChar(extra){
     /* several messages in a row: remind a small model not to answer only the last one. No numbered list (it copies the numbers),
        and nothing at all for our own models: they never saw this note in training */
     let burst=0; for(let k=turns.length-1;k>=0 && turns[k].role==="user";k--) burst++;
+    /* the person mixed up the agreed day or time: let the character notice it, like a friend would */
+    const slip = !extra && burst ? personSlip(turns.slice(-30), burst) : "";
+    if(slip) sys += "\n\n[참고] "+slip+" 상대가 헷갈린 것 같으면 '응? 내일 아니었어?'처럼 자연스럽게 짚어줘. 상대가 일부러 바꾸려는 거면 따라가도 돼.";
     if(!extra && burst>1 && !cfgOf(engineModel).ft)
       sys += "\n\n[방금 온 메시지] 상대가 메시지 "+burst+"개를 연달아 보냈어. 번호를 매기지 말고, 친구랑 톡하듯 한 번에 이어서 답해.";
     /* build the request for a given character sheet (Gemma has no system role) */
@@ -1057,6 +1101,13 @@ async function askChar(extra){
       if(redone===0) redone++;
       const t2=tidyReply(await ask(sys+"\n\n[경고] 방금 답장에서 시간을 다르게 말했어. 앞에서 마지막으로 정한 시간은 "+sayTime(clash)+"이야. 시간을 바꾸자는 얘기가 아니면 "+sayTime(clash)+"을 그대로 말해."), c, lastUserText, past);
       if(t2.text && !t2.bad && timeClash(msgs, t2.text)==null) t1=t2;
+    }
+    /* the same for the day: "내일" said yesterday means today, so the check counts from when each message was sent */
+    const dclash = !extra && t1.text ? dayClash(turns.slice(-30), t1.text) : null;
+    if(dclash && (again1() || redone<=1)){
+      redone++;
+      const t2=tidyReply(await ask(sys+"\n\n[경고] 방금 답장에서 약속 날짜를 다르게 말했어. 앞에서 정한 날은 "+sayDay(dclash)+"이야. 날을 바꾸자는 얘기가 아니면 그 날로 말해."), c, lastUserText, past);
+      if(t2.text && !t2.bad && !dayClash(turns.slice(-30), t2.text)) t1=t2;
     }
     let reply=t1.text;
     /* small models drift out of the speech level they were given: check it, and ask once more if it slipped */
