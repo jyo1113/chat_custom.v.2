@@ -161,6 +161,7 @@ form#composer{display:flex;gap:8px;align-items:flex-end;padding:10px 16px calc(1
       <option value="gguf:eunso/qwen4b-v3-chat-GGUF|Huihui-Qwen3.5-4B-abliterated.Q4_K_M.gguf" data-model="직접 학습 3차 · Huihui Qwen3.5 4B abliterated">v2.1 chat · 캐릭터 8명 말투 학습 (약 2.7GB)</option>
       <option value="gguf:eunso/qwen4b-v4-chat-GGUF|qwen4b_v4.Q4_K_M.gguf" data-model="직접 학습 4차 · Huihui Qwen3.5 4B abliterated">v2.2 chat · 캐릭터 말투 학습 + 아무 설정 (약 2.7GB)</option>
       <option value="gguf:eunso/qwen4b-v5-chat-GGUF|qwen4b_v5.Q4_K_M.gguf" data-model="직접 학습 5차 · Huihui Qwen3.5 4B abliterated">v2.3 chat · 시간 감각, 일상 대화 더 학습 (약 2.7GB)</option>
+      <option value="ollama:http://localhost:11434|v2.3-chat" data-model="직접 학습 5차 · 이 컴퓨터의 Ollama (v2.3-chat)">v2.3 chat · 내 맥 Ollama로 빠르게 (Ollama가 켜져 있어야 해)</option>
       <option value="gguf:eunso/qwen4b-v5-chat-GGUF|qwen4b_v5.Q3_K_S.gguf" data-model="직접 학습 5차 · Huihui Qwen3.5 4B abliterated · Q3_K_S">v2.3 mobile · v2.3을 작게 줄인 것, 아이폰·아이패드용 (약 1.8GB)</option>
     </select><button class="solid" id="loadBtn" type="button">불러오기</button></div>
     <small id="modelName" style="display:block;margin-top:2px;font-size:11px;opacity:.6"></small>
@@ -349,6 +350,7 @@ const FT_CFG = {temperature:0.4, top_p:0.85, repeat_penalty:1.05, maxTokens:220,
 function cfgOf(id){
   if(MODEL_CFG[id]) return MODEL_CFG[id];
   if(spec(id).kind==="gguf" && /-chat-GGUF$/i.test(spec(id).repo||"")) return FT_CFG;
+  if(spec(id).kind==="ollama" && /^v\d+(\.\d+)?-chat/i.test(spec(id).model||"")) return FT_CFG;   /* our own models put into Ollama as "v2.3-chat" */
   if(spec(id).kind==="gguf" && /qwen/i.test(id)) return QWEN_GGUF_CFG;
   return {temperature:0.6, top_p:0.9, repeat_penalty:1.1};
 }
@@ -897,6 +899,23 @@ function systemPrompt(c){
    or when it is about the same thing as another question the answer took up (one answer for one topic is fine).
    Plain remarks ("~하네") matter less than questions: answering only the remark does not count for the question next to it */
 const isAsk = t => /[?？]\s*$|(뭐|왜|어디|언제|누구|어떻게|몇)|(니|냐|나요|까|래|지)\s*$/.test(t.trim());
+/* the person asks for a photo ("안무 연습할 때 찍은 사진 보내줘", "셀카 보여줘") */
+const PHOTO_ASK=/(사진|셀카|셀피|짤|찍은\s*(거|것|걸)|모습)[\s\S]{0,15}(보내|줘|주라|줄래|보여|볼래|있어|있음|없어)|(보내|보여)\s*(줘|주라|줄래)[\s\S]{0,8}(사진|셀카)/;
+const PHOTO_STOP=new Set(["사진","보내","내줘","내주","주라","보여","여줘","찍었","었던","찍은","셀카","그때","할때","했을","을때","줄래","있어","혹시"]);
+function photoFor(list){
+  const L=albumUI.list(); if(!L.length) return null;
+  let k=list.length; while(k>0 && list[k-1].role==="user") k--;
+  const ask=list.slice(k).map(m=>m.content).join(" ");
+  if(!PHOTO_ASK.test(ask)) return null;
+  const want=[...bits(ask)].filter(b=>!PHOTO_STOP.has(b));
+  let best=null, score=0;
+  L.forEach(p=>{ const have=bits(p.cap||""), n=want.filter(b=>have.has(b)).length; if(n>score){ best=p; score=n; } });
+  if(best) return best;
+  /* no caption fits the request: a random photo from the album, one not sent lately if there is one */
+  const sent=new Set(list.slice(-20).map(m=>m.photo).filter(Boolean)), pool=L.filter(p=>!sent.has(p.id));
+  const from=pool.length ? pool : L;
+  return from[Math.floor(Math.random()*from.length)];
+}
 const bits = t => new Set((t.match(/[가-힣]{2,}/g)||[]).flatMap(w=>[...Array(w.length-1)].map((_,i)=>w.slice(i,i+2))));
 const missed = (qs, ans) => {
   const a=bits(ans);
@@ -1043,6 +1062,9 @@ async function askChar(extra){
     let burst=0; for(let k=turns.length-1;k>=0 && turns[k].role==="user";k--) burst++;
     /* the person mixed up the agreed day or time: let the character notice it, like a friend would */
     const slip = !extra && burst ? personSlip(turns.slice(-30), burst) : "";
+    /* a photo request: the photo is chosen here by its caption, so the words can say it is being sent */
+    const askedPhoto = !extra ? photoFor(turns) : null;
+    if(askedPhoto) sys += "\n\n[사진 보내기] 상대가 사진을 달라고 했어. 이번 답장과 함께 앨범 사진 '"+String(askedPhoto.cap||"사진").replace(/[\n'\[\]]/g," ")+"'이(가) 같이 보내져. 없다거나 못 보낸다고 하지 말고, 이 사진을 보낸다는 짧은 말과 사진에 대한 한마디로 답해.";
     if(slip) sys += "\n\n[참고] "+slip+" 상대가 헷갈린 것 같으면 '응? 내일 아니었어?'처럼 자연스럽게 짚어줘. 상대가 일부러 바꾸려는 거면 따라가도 돼.";
     if(!extra && burst>1 && !cfgOf(engineModel).ft)
       sys += "\n\n[방금 온 메시지] 상대가 메시지 "+burst+"개를 연달아 보냈어. 번호를 매기지 말고, 친구랑 톡하듯 한 번에 이어서 답해.";
@@ -1128,12 +1150,17 @@ async function askChar(extra){
     /* one line = one bubble, delivered one at a time with typing dots in between */
     /* one line = one bubble; small models often write one long line, so long lines are also split after each sentence */
     const parts = c.split ? reply.split(/\n+/).flatMap(l=>l.length>22 ? l.split(/(?<=[.!?。？！~…])\s+(?=\S)/) : [l]).map(x=>x.trim()).filter(Boolean).reduce(joinFace,[]) : [reply], g=gen;
-    const am=reply.match(ALB_RE), pick=am ? albumUI.list()[parseInt(am[1],10)-1] : null;
+    const am=reply.match(ALB_RE);
+    let pick=am ? albumUI.list()[parseInt(am[1],10)-1] : null;
+    /* models that never learned the "[앨범: 번호]" marker (the fine-tuned ones) answer a photo request in words only:
+       pick the album photo whose caption fits the request best and send it with the first bubble */
+    let autoPhoto=false;
+    if(!pick && askedPhoto){ pick=askedPhoto; autoPhoto=true; }
     let photo=null;
     if(pick){
       const lastUser=[...turns].reverse().find(m=>m.role==="user");
       const again=!!(lastUser && /다시|또|그\s*사진/.test(lastUser.content));
-      if(again || !turns.slice(-20).some(m=>m.photo===pick.id)) photo=pick.id;
+      if(again || autoPhoto || !turns.slice(-20).some(m=>m.photo===pick.id)) photo=pick.id;
     }
     typing.remove(); typing=null;
     for(let i=0;i<parts.length;i++){
@@ -1143,7 +1170,7 @@ async function askChar(extra){
       }
       if(g!==gen) break;   /* chat was cleared meanwhile */
       const turn={role:"assistant",content:parts[i],t:Date.now()};
-      if(photo && ALB_RE.test(parts[i])){ turn.photo=photo; photo=null; }
+      if(photo && (ALB_RE.test(parts[i]) || (autoPhoto && i===parts.length-1))){ turn.photo=photo; photo=null; }
       /* a line that was only the photo marker and carries no photo would be an empty bubble */
       if(!turn.photo && !parts[i].replace(new RegExp(ALB_RE.source,"g"),"").trim()) continue;
       pushTurnFor(cid,turn);
