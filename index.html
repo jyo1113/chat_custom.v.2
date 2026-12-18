@@ -1017,8 +1017,10 @@ async function askChar(extra){
   const c=cur(); if(!c) return;
   if(busy){ if(!extra) queued=true; return; }
   let msgs=apiMessages(turns, extra); if(!msgs.length || msgs[msgs.length-1].role!=="user") return;
-  /* small models have a short memory (4096 tokens): keep only the most recent conversation (about 3,200 letters, ~2,100 tokens) */
-  while(msgs.length>1 && msgs.reduce((n,m)=>n+m.content.length,0)>3200){ msgs.shift(); while(msgs.length && msgs[0].role!=="user") msgs.shift(); }
+  /* small models have a short memory (4096 tokens, about 1.5 Korean letters each): the character sheet, the time line and notes,
+     the chat and room for the answer all have to fit. A long sheet leaves less room for the chat (at most 3,200 letters, at least 800) */
+  const room=Math.max(800, Math.min(3200, 5200-systemPrompt(c).length-500));
+  while(msgs.length>1 && msgs.reduce((n,m)=>n+m.content.length,0)>room){ msgs.shift(); while(msgs.length && msgs[0].role!=="user") msgs.shift(); }
   if(!msgs.length) return;
   const cid=c.id;
   busy=true; $("sendBtn").disabled=true;
