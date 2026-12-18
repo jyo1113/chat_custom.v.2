@@ -125,6 +125,7 @@ form#composer{display:flex;gap:8px;align-items:flex-end;padding:10px 16px calc(1
       <button class="ghost" id="editBtn2" type="button">수정</button>
       <button class="ghost" id="albumBtn" type="button">앨범</button>
       <button class="ghost" id="setBtn" type="button">모델</button>
+      <button class="ghost" id="regenBtn" type="button" title="마지막 답장을 다시 써 (답장이 오류로 멈췄을 때도)">재생성</button>
       <button class="ghost" id="clearBtn" type="button">대화 지우기</button>
     </div>
   </header>
@@ -875,7 +876,7 @@ async function askChar(extra){
   try{
     let eng;
     try{ eng=await ensureEngine(); }
-    catch(err){ throw new Error(err&&err.message==="nogpu" ? NO_GPU : "모델을 못 불러왔어. 메모리가 부족하면 위쪽 '모델'에서 더 가벼운 걸 골라줘."); }
+    catch(err){ throw Object.assign(new Error(err&&err.message==="nogpu" ? NO_GPU : "모델을 못 불러왔어. 메모리가 부족하면 위쪽 '모델'에서 더 가벼운 걸 골라줘."),{mine:true}); }
     $("status").textContent="입력 중…"; typing=typingRow(c);
     let sys=systemPrompt(c);
     /* by the hour, not the minute: the start of the prompt stays the same, so the browser does not reread the whole chat each time */
@@ -934,7 +935,7 @@ async function askChar(extra){
       const ta=tidyReply(again, c, lastUserText).text;
       if(ta && (speechOk(ta,want) || !speechOk(reply,want))) reply=ta;
     }
-    if(!reply) throw new Error("답장이 비어서 왔어. 한 번 더 보내줘.");
+    if(!reply) throw Object.assign(new Error("답장이 비어서 왔어. 위의 '재생성'을 눌러줘."),{mine:true});
     /* one line = one bubble, delivered one at a time with typing dots in between */
     /* one line = one bubble; small models often write one long line, so long lines are also split after each sentence */
     const parts = c.split ? reply.split(/\n+/).flatMap(l=>l.length>22 ? l.split(/(?<=[.!?。？！~…])\s+(?=\S)/) : [l]).map(x=>x.trim()).filter(Boolean).reduce(joinFace,[]) : [reply], g=gen;
@@ -959,7 +960,11 @@ async function askChar(extra){
       pushTurnFor(cid,turn);
     }
   }catch(err){
-    if(typing) typing.remove(); if(curId===cid) note(err.message || "답장이 중간에 끊겼어. 한 번 더 보내줘.");
+    if(typing) typing.remove();
+    const mine=err && err.mine;
+    /* the model itself broke (wllama says "abort" when it runs out of memory): throw it away, the next answer loads it again from this device */
+    if(!mine && engine){ const e=engine; engine=null; engineModel=null; try{ await e.unload(); }catch(_){} }
+    if(curId===cid) note(mine ? err.message : "답장을 쓰다가 모델이 멈췄어. 위의 '재생성'을 누르면 모델을 다시 켜서 같은 자리에서 이어서 써줘.");
   }finally{
     busy=false; $("sendBtn").disabled=false; paintHeader();
     /* a message sent while the character was still typing gets its own reply now */
@@ -990,6 +995,17 @@ $("composer").addEventListener("submit",e=>{
 });
 $("sendBtn").addEventListener("mousedown",e=>e.preventDefault());
 $("sendBtn").addEventListener("touchend",e=>{ e.preventDefault(); if(!$("sendBtn").disabled) $("composer").requestSubmit(); },{passive:false});
+
+/* write the last answer again: after an error it answers the waiting message; otherwise the bubbles after the last message are replaced */
+$("regenBtn").onclick=()=>{
+  const c=cur(); if(!c) return;
+  if(busy) return note("지금 답장을 쓰는 중이야. 끝나면 눌러줘.");
+  clearTimeout(replyTimer); replyTimer=null; replyPending=false; queued=false;
+  let k=turns.length; while(k>0 && turns[k-1].role==="assistant") k--;
+  if(k===0) return note("다시 쓸 답장이 없어. 먼저 메시지를 보내줘.");
+  if(k<turns.length){ gen++; turns=turns.slice(0,k); saveTurns(); render(); }
+  askChar(null);
+};
 
 $("clearBtn").onclick=()=>{
   const b=$("clearBtn"), c=cur(); if(!c) return;
