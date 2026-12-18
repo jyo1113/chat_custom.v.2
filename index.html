@@ -913,6 +913,23 @@ const cutOff = t => {
   if(/^(근데|그런데|그래서|그리고|그럼|그러면|그니까|아니|혹시|만약|이렇게|저렇게|그렇게|진짜|완전|너무|막|좀|약간|되게|엄청|일단|근까)$/.test(w)) return true;
   return w.length>=2 && /(면|는데|은데|던데|인데|니까|면서|지만|거나|든지|도록|려고|러|고|서|은|는|을|를|에|에서|으로|로|랑|이랑|하고|한테|께|보다|처럼|부터|까지|의|와|과|도|만)$/.test(w);
 };
+/* clock times in a message, as minutes on a 12-hour dial ("일곱 시 반", "7시 30분", "7:30", "8시쯤" → 450, 450, 450, 480) */
+const NUM_KO={"한":1,"두":2,"세":3,"네":4,"다섯":5,"여섯":6,"일곱":7,"여덟":8,"아홉":9,"열":10,"열한":11,"열두":12};
+function clockTimes(t){
+  const out=[], re=/(\d{1,2})\s*(?::\s*(\d{2})|시\s*(반|(\d{1,2})\s*분)?)|(열한|열두|다섯|여섯|일곱|여덟|아홉|한|두|세|네|열)\s?시(?![간작])\s*(반|(\d{1,2})\s*분)?/g;
+  let m; while((m=re.exec(t))){
+    const h = m[1] ? +m[1] : NUM_KO[m[5]], min = m[2] ? +m[2] : (m[3]||m[6]) ? ((m[3]||m[6])==="반" ? 30 : +(m[4]||m[7]||0)) : 0;
+    if(h>=1 && h<=24 && min<60) out.push((h%12)*60+min);
+  }
+  return out;
+}
+/* the answer names a time, but not the one the chat settled on last, and it is not asking or offering to change it */
+function timeClash(msgs, answer){
+  const mine=clockTimes(answer); if(!mine.length || /[?？]|말고|대신|바꿔|바꾸|어때|괜찮아\?/.test(answer)) return null;
+  for(let i=msgs.length-1;i>=0;i--){ const ts=clockTimes(msgs[i].content); if(ts.length){ const last=ts[ts.length-1]; return mine.includes(last) ? null : last; } }
+  return null;
+}
+const sayTime = m => { const h=Math.floor(m/60)||12, n=m%60; return ["","한","두","세","네","다섯","여섯","일곱","여덟","아홉","열","열한","열두"][h]+" 시"+(n===30?" 반":n?" "+n+"분":""); };
 /* an answer that talks about a plan: a clock time, a day, meeting, coming or going */
 const PLAN_RE=/\d\s*시|[한두세네]\s?시|다섯\s?시|여섯\s?시|일곱\s?시|여덟\s?시|아홉\s?시|열\s?(한|두)?\s?시|내일|모레|주말|약속|만나|보자|갈게|와줘|올래|기다릴게|앞에서/;
 /* ask the model, as a checker, whether its answer disagrees with the chat; returns the reason, or "" when it is fine */
@@ -1033,6 +1050,13 @@ async function askChar(extra){
         const t2=tidyReply(await ask(sys+"\n\n[경고] 방금 쓴 답장이 앞 대화와 어긋났어: "+why+" 앞에서 정한 시간, 장소, 누가 어디로 가는지를 그대로 지키고, 상대의 일정이나 상대가 가는 곳을 네 얘기처럼 말하지 마. 바꾸고 싶으면 바꾼다고 분명히 말해."), c, lastUserText, past);
         if(t2.text && !t2.bad) t1=t2;
       }
+    }
+    /* a time that does not match the last one agreed on is checked by code, not left to the model: one rewrite even when memory is short */
+    const clash = !extra && t1.text ? timeClash(msgs, t1.text) : null;
+    if(clash!=null && (again1() || redone===0)){
+      if(redone===0) redone++;
+      const t2=tidyReply(await ask(sys+"\n\n[경고] 방금 답장에서 시간을 다르게 말했어. 앞에서 마지막으로 정한 시간은 "+sayTime(clash)+"이야. 시간을 바꾸자는 얘기가 아니면 "+sayTime(clash)+"을 그대로 말해."), c, lastUserText, past);
+      if(t2.text && !t2.bad && timeClash(msgs, t2.text)==null) t1=t2;
     }
     let reply=t1.text;
     /* small models drift out of the speech level they were given: check it, and ask once more if it slipped */
