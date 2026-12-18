@@ -826,6 +826,12 @@ const isFace = t => t.length<=25 && /[(（^＾]/.test(t) && !/[가-힣]|[a-z0-9]
 const joinFace = (out,t) => { if(out.length && isFace(t)) out[out.length-1]+=" "+t; else out.push(t); return out; };
 /* a page cannot read free memory, but a device that runs short of it answers slowly: the time one answer took decides how many rewrites are fine */
 const redoMax = ms => ms<=8000 ? 4 : ms<=20000 ? 2 : ms<=60000 ? 1 : 0;
+/* public holidays (the lunar ones by year; add the next years when they come) — finetune/now_line.py has the same table */
+const HOLI={"1-1":"신정","3-1":"삼일절","5-5":"어린이날","6-6":"현충일","8-15":"광복절","10-3":"개천절","10-9":"한글날","12-25":"크리스마스",
+  "2026-9-24":"추석 연휴","2026-9-25":"추석","2026-9-26":"추석 연휴","2027-2-5":"설날 연휴","2027-2-6":"설날","2027-2-7":"설날 연휴",
+  "2027-5-13":"부처님 오신 날","2027-9-14":"추석 연휴","2027-9-15":"추석","2027-9-16":"추석 연휴"};
+const dayOff = d => HOLI[d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate()] || HOLI[(d.getMonth()+1)+"-"+d.getDate()] || (d.getDay()%6===0 ? "주말" : "");
+const ira = w => { const k=w.charCodeAt(w.length-1)-0xAC00; return w+(k>=0 && k<11172 && k%28 ? "이라" : "라"); };
 function nowLine(d){
   const h=d.getHours(), part=h<6?"새벽":h<12?"오전":h<18?"오후":h<21?"저녁":"밤";
   const day=[["아침",5,11],["점심",11,14],["저녁",18,21],["밤",21,24]];
@@ -835,6 +841,10 @@ function nowLine(d){
   else if(gone) s+=` 오늘 ${gone}은 이미 지났어.`;
   else if(left) s+=` 오늘 ${left}은 아직 안 왔어.`;
   if(left) s+=" 아직 안 온 때의 일은 앞으로 할 일로 말해.";
+  /* weekends and public holidays: a small model sends a character to school on a Saturday unless it is told */
+  const t=new Date(d.getFullYear(), d.getMonth(), d.getDate()+1), o=dayOff(d), n=dayOff(t);
+  if(o) s+=` 오늘은 ${ira(o)} 학교나 회사는 보통 쉬어.`;
+  s+=` 내일은 ${"일월화수목금토"[t.getDay()]}요일${n ? "이고 "+ira(n)+" 보통 쉬는 날" : ""}이야.`;
   return s;
 }
 function systemPrompt(c){
@@ -903,9 +913,28 @@ const cutOff = t => {
   if(/^(근데|그런데|그래서|그리고|그럼|그러면|그니까|아니|혹시|만약|이렇게|저렇게|그렇게|진짜|완전|너무|막|좀|약간|되게|엄청|일단|근까)$/.test(w)) return true;
   return w.length>=2 && /(면|는데|은데|던데|인데|니까|면서|지만|거나|든지|도록|려고|러|고|서|은|는|을|를|에|에서|으로|로|랑|이랑|하고|한테|께|보다|처럼|부터|까지|의|와|과|도|만)$/.test(w);
 };
+/* an answer that talks about a plan: a clock time, a day, meeting, coming or going */
+const PLAN_RE=/\d\s*시|[한두세네]\s?시|다섯\s?시|여섯\s?시|일곱\s?시|여덟\s?시|아홉\s?시|열\s?(한|두)?\s?시|내일|모레|주말|약속|만나|보자|갈게|와줘|올래|기다릴게|앞에서/;
+/* ask the model, as a checker, whether its answer disagrees with the chat; returns the reason, or "" when it is fine */
+async function reviewPlan(eng, c, msgs, answer){
+  const name=c.name.trim()||"캐릭터";
+  const chat=msgs.slice(-12).map(m=>(m.role==="user"?"상대":name)+": "+m.content.replace(/\n+/g," / ")).join("\n");
+  const req={messages:[
+    {role:"system", content:"너는 채팅 대화가 앞뒤가 맞는지 검토하는 사람이야. 한 줄로만 답해."},
+    {role:"user", content:`${nowLine(new Date())}\n\n[지금까지 대화]\n${chat}\n\n[${name}의 새 답장]\n${answer.replace(/\n+/g," / ")}\n\n새 답장이 지금까지 대화와 어긋나는지 봐.\n1) 이미 정한 시간이나 장소를 말없이 바꿨는지\n2) 상대의 일정, 상대가 가는 곳을 ${name} 자기 것처럼 말했는지\n3) 상대가 방금 제안한 시간이나 장소를 아무 말 없이 무시했는지\n4) 쉬는 날인데 학교나 회사에 간다고 했는지 (설정에 그런 일이 있으면 괜찮아)\n어긋나면 "문제: 이유"를 한 줄로, 괜찮으면 "괜찮음"만 써.`}],
+    temperature:0.1, top_p:0.9, max_tokens:70};
+  if(spec(engineModel).kind==="gguf"){ req.chat_template_kwargs={enable_thinking:false}; req.stop=END_MARKS; }
+  if(/^Qwen/i.test(engineModel)) req.extra_body={enable_thinking:false};
+  try{
+    const out=await eng.chat(req);
+    const t=String((out.choices&&out.choices[0]&&out.choices[0].message&&out.choices[0].message.content)||"").replace(/<(think|thought)>[\s\S]*?(<\/\1>|$)/g,"").trim();
+    const m=t.match(/문제\s*[:：]\s*([^\n]{2,120})/);
+    return m ? m[1].trim() : "";
+  }catch(e){ return ""; }   /* a failed check never blocks the answer */
+}
 function apiMessages(list, extra){
   const out=[];
-  list.slice(-20).forEach(m=>{
+  list.slice(-30).forEach(m=>{
     const role=m.role==="user"?"user":"assistant";
     /* the person's messages in a row: a message cut off mid-sentence ("근데 내가 이렇게" + "따로 보내면") is read as one sentence */
     if(out.length && out[out.length-1].role===role) out[out.length-1].content += (role==="user" && cutOff(out[out.length-1].content) ? " " : "\n")+m.content;
@@ -930,8 +959,8 @@ async function askChar(extra){
   const c=cur(); if(!c) return;
   if(busy){ if(!extra) queued=true; return; }
   let msgs=apiMessages(turns, extra); if(!msgs.length || msgs[msgs.length-1].role!=="user") return;
-  /* small models have a short memory (4096 tokens): keep only the most recent conversation */
-  while(msgs.length>1 && msgs.reduce((n,m)=>n+m.content.length,0)>2400){ msgs.shift(); while(msgs.length && msgs[0].role!=="user") msgs.shift(); }
+  /* small models have a short memory (4096 tokens): keep only the most recent conversation (about 3,200 letters, ~2,100 tokens) */
+  while(msgs.length>1 && msgs.reduce((n,m)=>n+m.content.length,0)>3200){ msgs.shift(); while(msgs.length && msgs[0].role!=="user") msgs.shift(); }
   if(!msgs.length) return;
   const cid=c.id;
   busy=true; $("sendBtn").disabled=true;
@@ -995,6 +1024,15 @@ async function askChar(extra){
     if(qs.length && t1.text && missed(qs,t1.text) && again1()){
       const t2=tidyReply(await ask(sys, true), c, lastUserText, past);
       if(t2.text && !t2.bad && missed(qs,t2.text) < missed(qs,t1.text)) t1=t2;
+    }
+    /* plans (a time, a place, who goes where): before sending, the model reads the recent chat and its own answer once more
+       and says whether they disagree; if so, the answer is written again with the reason. Costs one short extra call, so it uses a rewrite slot */
+    if(!extra && t1.text && PLAN_RE.test(t1.text) && msgs.length>=3 && again1()){
+      const why=await reviewPlan(eng, c, msgs, t1.text);
+      if(why){
+        const t2=tidyReply(await ask(sys+"\n\n[경고] 방금 쓴 답장이 앞 대화와 어긋났어: "+why+" 앞에서 정한 시간, 장소, 누가 어디로 가는지를 그대로 지키고, 상대의 일정이나 상대가 가는 곳을 네 얘기처럼 말하지 마. 바꾸고 싶으면 바꾼다고 분명히 말해."), c, lastUserText, past);
+        if(t2.text && !t2.bad) t1=t2;
+      }
     }
     let reply=t1.text;
     /* small models drift out of the speech level they were given: check it, and ask once more if it slipped */
