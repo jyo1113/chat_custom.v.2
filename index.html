@@ -1036,7 +1036,7 @@ function maybeSpeakFirst(){
 
 /* ---------- Google Drive sync (drive.js) ---------- */
 /* the OAuth client of this site (Google Cloud → Google Auth Platform → Clients); not a secret */
-const GDRIVE_CLIENT_ID = "";
+const GDRIVE_CLIENT_ID = "165819178354-f1j6a25h0d623le7fqmjkbiemo2lnv1n.apps.googleusercontent.com";
 function paintDrive(){ const on=DriveSync.linked(); $("drvOn").hidden=on; $("drvNow").hidden=$("drvOff").hidden=!on; }
 $("drvOn").onclick=()=>DriveSync.connect();
 $("drvNow").onclick=()=>DriveSync.syncNow();
