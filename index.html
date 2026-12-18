@@ -292,7 +292,6 @@ const ALB_RE = /\[\s*앨범\s*[:：]\s*(\d+)\s*\]/;
 const albumUI = DeviceAlbum.mount({
   panel: $("albumPanel"), owner: curId,
   title: () => (cur() ? cur().name : "캐릭터")+" 앨범",
-  hint: () => { const n=cur()?cur().name:"캐릭터"; return `이 사진이 무슨 장면인지 메신저 사진 설명처럼 한국어로 짧게 적어줘. 20자 안팎, 명사형으로 끝내. 이건 "${n}"의 앨범이라 사진 속 주인공이 보이면 "${n}"(이)라고 적어. 혼자 팔을 뻗어 찍은 구도면 '셀카'라고 적어. 따옴표 없이 설명만 답해.`; },
   onChange: () => render()
 });
 $("albumBtn").onclick=()=>{ $("listPanel").hidden=true; $("setPanel").hidden=true; albumUI.toggle(); };

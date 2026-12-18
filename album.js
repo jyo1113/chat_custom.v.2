@@ -3,8 +3,6 @@
    so each device has its own album. Zip export/import moves an album between devices. */
 window.DeviceAlbum = (()=>{
 const MAX = 60;
-const API = "https://api.anthropic.com/v1/messages";
-const CAPTION_MODEL = "claude-haiku-5-5";
 
 const css = `
 .album-panel{display:flex;flex-direction:column;gap:10px;padding:12px 16px;background:var(--panel);border-bottom:1px solid var(--line);max-height:58vh;overflow-y:auto}
@@ -73,35 +71,21 @@ function dataUrlToBlob(u){
 function loadScript(src){ return new Promise((res,rej)=>{ const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = rej; document.head.append(s); }); }
 async function zipLib(){ if(!window.JSZip) await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"); return window.JSZip; }
 
-/* ---------- automatic caption with the person's own API key ---------- */
-async function describe(img, key, hint){
-  const i = img.indexOf(","), mt = (img.slice(0,i).match(/data:([^;]+)/)||[])[1] || "image/jpeg";
-  const res = await fetch(API, {method:"POST",
-    headers:{"content-type":"application/json","x-api-key":key,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},
-    body:JSON.stringify({model:CAPTION_MODEL, max_tokens:120, messages:[{role:"user", content:[
-      {type:"image", source:{type:"base64", media_type:mt, data:img.slice(i+1)}}, {type:"text", text:hint}]}]})});
-  if(!res.ok) throw new Error(res.status===401 ? "API 키가 맞지 않아." : res.status===429 ? "잠깐 쉬었다가 다시 눌러줘." : "설명 적기가 안 됐어. 다시 눌러줘.");
-  const d = await res.json();
-  return (d.content||[]).filter(c=>c.type==="text").map(c=>c.text).join("").replace(/["'\n\[\]]/g," ").replace(/\s+/g," ").trim().slice(0,60);
-}
-
 /* ---------- panel ---------- */
 function mount(o){
-  /* o: {panel, owner, title(), getKey(), hint(), onChange()} */
+  /* o: {panel, owner, title(), onChange()} */
   let owner = o.owner;
-  const auto = typeof o.getKey === "function";   /* no captioning model: descriptions are typed by hand */
-  const capping = new Set();
   const el = (t,c) => { const e = document.createElement(t); if(c) e.className = c; return e; };
   const btn = (t,c) => { const b = el("button", c||"ghost"); b.type = "button"; b.textContent = t; return b; };
   const P = o.panel; P.classList.add("album-panel"); P.textContent = "";
   const head = el("div","album-head"), title = el("b"), info = el("span","album-info");
-  const INFO = auto ? "여기 넣은 사진 중에서 대화하다 어울리는 걸 골라 보내. 사진은 이 기기에만 저장돼." : "여기 넣은 사진 중에서 대화하다 어울리는 걸 골라 보내. 사진마다 무슨 장면인지 꼭 적어줘. 그걸 보고 골라. 사진은 이 기기에만 저장돼.";
-  const bAdd = btn("사진 추가"), bAuto = btn("설명 자동으로 적기"), bExp = btn("내보내기"), bImp = btn("가져오기"), bClr = btn("전부 지우기"), bClose = btn("닫기");
+  const INFO = "여기 넣은 사진 중에서 대화하다 어울리는 걸 골라 보내. 사진마다 무슨 장면인지 꼭 적어줘. 그걸 보고 골라. 사진은 이 기기에만 저장돼.";
+  const bAdd = btn("사진 추가"), bExp = btn("내보내기"), bImp = btn("가져오기"), bClr = btn("전부 지우기"), bClose = btn("닫기");
   const fAdd = el("input"); fAdd.type = "file"; fAdd.accept = "image/*"; fAdd.multiple = true; fAdd.hidden = true;
   const fImp = el("input"); fImp.type = "file"; fImp.accept = ".zip,application/zip"; fImp.hidden = true;
-  head.append(title, bAdd, bAuto, bExp, bImp, bClr, bClose, info, fAdd, fImp);
+  head.append(title, bAdd, bExp, bImp, bClr, bClose, info, fAdd, fImp);
   const grid = el("div","album-grid"); P.append(head, grid);
-  info.textContent = INFO; bAuto.hidden = !auto;
+  info.textContent = INFO;
   const say = t => { info.textContent = t; clearTimeout(say.t); say.t = setTimeout(()=>{ info.textContent = INFO; }, 4500); };
 
   const list = () => all.filter(p => p.owner===owner).sort((a,b) => a.t-b.t);
@@ -115,11 +99,10 @@ function mount(o){
       const it = el("div","album-item");
       const im = new Image(); im.alt = p.cap || "앨범 사진"; im.src = p.img; im.loading = "lazy";
       const inp = el("input"); inp.value = p.cap || ""; inp.maxLength = 120; inp.setAttribute("aria-label", (i+1)+"번 사진 설명");
-      inp.placeholder = capping.has(p.id) ? "설명 적는 중…" : "무슨 장면이야?";
+      inp.placeholder = "무슨 장면이야?";
       inp.addEventListener("change", ()=>{ p.cap = inp.value.trim(); dbPut(p).catch(()=>{}); if(o.onChange) o.onChange(); });
       const r2 = el("div","row2"), n = el("span"); n.textContent = (i+1)+"번"+(p.name ? " · "+p.name : ""); n.title = p.name || "";
       r2.append(n);
-      if(auto && !capping.has(p.id)){ const c = btn(p.cap ? "다시 적기" : "설명 적기", ""); c.onclick = () => caption(p, true); r2.append(c); }
       const d = btn("지우기", "");
       d.onclick = () => {
         if(!d.dataset.arm){ d.dataset.arm = "1"; d.textContent = "정말?"; setTimeout(()=>{ delete d.dataset.arm; d.textContent = "지우기"; }, 3000); return; }
@@ -128,15 +111,6 @@ function mount(o){
       r2.append(d); it.append(im, inp, r2); grid.append(it);
     });
     bAdd.disabled = L.length >= MAX;
-  }
-  async function caption(p, force){
-    const key = o.getKey();
-    if(!key){ say("설정에서 API 키를 넣으면 설명을 자동으로 적어줄 수 있어. 직접 적어도 돼."); return; }
-    if(capping.has(p.id) || (p.cap && !force)) return;
-    capping.add(p.id); paint();
-    try{ const c = await describe(p.img, key, o.hint()); if(c){ p.cap = c; await dbPut(p); } }
-    catch(e){ say(e.message || "설명 적기가 안 됐어. 다시 눌러줘."); }
-    capping.delete(p.id); changed();
   }
   /* add one image (file or blob); returns the photo, "dup", "full" or null */
   async function addOne(blob, name, cap){
@@ -157,19 +131,10 @@ function mount(o){
     }
     changed();
     say((added.length ? added.length+"장 넣었어." : "새로 넣은 사진이 없어.") + (dup ? " 이미 있는 사진 "+dup+"장은 뺐어." : "") + (full ? " 앨범은 "+MAX+"장까지야." : ""));
-    if(auto && o.getKey()) for(const p of added) if(!p.cap) await caption(p, false);
   }
 
   bAdd.onclick = () => fAdd.click();
   fAdd.onchange = () => { const fs = [...(fAdd.files||[])]; fAdd.value = ""; addMany(fs.filter(f=>/^image\//.test(f.type)).map(f=>({blob:f, name:f.name, cap:""}))); };
-  bAuto.onclick = async () => {
-    const todo = list().filter(p => !p.cap);
-    if(!todo.length) return say("설명이 비어 있는 사진이 없어. 하나씩 고치려면 사진 밑 '다시 적기'를 눌러.");
-    if(!o.getKey()) return say("설정에서 API 키를 먼저 넣어줘.");
-    bAuto.disabled = true;
-    for(let i=0;i<todo.length;i++){ bAuto.textContent = "적는 중 "+(i+1)+"/"+todo.length; await caption(todo[i], false); }
-    bAuto.textContent = "설명 자동으로 적기"; bAuto.disabled = false;
-  };
   bExp.onclick = async () => {
     const L = list(); if(!L.length) return say("앨범이 비어 있어.");
     bExp.disabled = true; bExp.textContent = "묶는 중…";
